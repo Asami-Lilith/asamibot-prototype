@@ -8,7 +8,7 @@
 
 import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
-import { extname, join, resolve, sep } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { EventEmitter } from 'node:events'
 
@@ -28,7 +28,7 @@ import {
   listImageEmbeds,
   partitionImageEmbeds,
 } from '../qq/reply-media.js'
-import { isImageAttachment, pruneChatImages, storeIncomingImage } from '../media/images.js'
+import { imageInfo, isImageAttachment, pruneChatImages, storeIncomingImage } from '../media/images.js'
 import { passiveTarget, rememberInbound, resolveReplyId } from '../qq/passive.js'
 import { MimoTts, PRESET_VOICES, withSingingTag } from '../media/tts.js'
 import { INTENT_GROUP_AND_C2C, QQBot } from '../qq/bot.js'
@@ -792,11 +792,12 @@ export class QQRuntime extends EventEmitter {
     if (!bot) throw new Error(`dsh-qq: no connected bot (requested "${botId ?? 'default'}")`)
     // A public image URL needs no upload: Markdown can reference it directly.
     if (url) {
-      const kind = classifyImageUrl(url)
-      if (kind === 'svg') {
+      // `kind` is the chat type (group/c2c); the URL kind is a different axis.
+      const urlKind = classifyImageUrl(url)
+      if (urlKind === 'svg') {
         throw new Error('QQ 不支持 SVG 图片；请改用 png/jpg，或先把 SVG 转成图片')
       }
-      if (kind === 'gif') {
+      if (urlKind === 'gif') {
         // Markdown shows only the first frame of a gif; rich media keeps it animated.
         const downloaded = await downloadImage(String(url))
         const stored = this.imageCache(bot.id).put({
@@ -837,9 +838,10 @@ export class QQRuntime extends EventEmitter {
     const stat = statSync(abs)
     if (!stat.isFile() || stat.size === 0) throw new Error(`dsh-qq: not a readable image file: ${abs}`)
     if (stat.size > 20 * 1024 * 1024) throw new Error('dsh-qq: image is larger than 20MB')
-    const ext = extname(abs).toLowerCase()
-    if (!['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp'].includes(ext)) {
-      throw new Error(`dsh-qq: unsupported image extension: ${ext}`)
+    const data = readFileSync(abs)
+    const actual = imageInfo(data)
+    if (!actual) {
+      throw new Error(`dsh-qq: unsupported image bytes (png/jpg/gif/webp expected): ${abs}`)
     }
     // Inlining a local file is opt-in: without a public URL the normal route is
     // rich media, and only `inline: true` uploads it as Markdown material.
@@ -857,7 +859,7 @@ export class QQRuntime extends EventEmitter {
     }
     const cacheKey = chatKey(bot.id, kind, target)
     msgId = this.#passive(cacheKey, msgId)
-    const uploaded = await bot.uploadFile(kind, target, { fileType: 1, data: readFileSync(abs) })
+    const uploaded = await bot.uploadFile(kind, target, { fileType: 1, data })
     const fileInfo = uploaded?.file_info
     if (!fileInfo) throw new Error('dsh-qq: QQ image upload returned no file_info')
 
@@ -897,17 +899,20 @@ export class QQRuntime extends EventEmitter {
    * `qqbot-media://` URL. Cached by content hash, so the same bytes are only
    * uploaded once even across replies and restarts.
    */
-  async #materialUrl({ bot, data, ext, fileName }) {
+  async #materialUrl({ bot, data, fileName }) {
+    const actual = imageInfo(data)
+    if (!actual) throw new Error('dsh-qq: not a supported image file (png/jpg/gif/webp/bmp expected)')
     const hash = createHash('sha256').update(data).digest('hex').slice(0, 20)
     const cached = this.#mediaCache.get(hash)
     if (cached && Date.now() - cached.at <= 80 * 86_400_000) {
       return { url: cached.url, hash, cached: true }
     }
-    const mime = {
-      '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
-      '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp',
-    }[ext] || 'image/png'
-    const uploaded = await bot.uploadMarkdownImage({ data, fileName: fileName || `img-${hash}${ext}`, contentType: mime })
+    const suffix = `.${actual.ext}`
+    const uploaded = await bot.uploadMarkdownImage({
+      data,
+      fileName: fileName || `img-${hash}${suffix}`,
+      contentType: actual.contentType,
+    })
     this.#mediaCache.set(hash, { url: uploaded.url, at: Date.now() })
     this.#saveMediaCache()
     return { url: uploaded.url, hash, cached: false }
@@ -927,7 +932,7 @@ export class QQRuntime extends EventEmitter {
       const raw = String(url).trim()
       if (raw.startsWith('qqbot-media://')) return { url: raw, hash: '', cached: true }
       const downloaded = await downloadImage(raw, { maxBytes: 20 * 1024 * 1024, timeoutMs: 15000 })
-      return await this.#materialUrl({ bot, data: downloaded.data, ext: `.${downloaded.ext}` })
+      return await this.#materialUrl({ bot, data: downloaded.data })
     }
     const abs = resolve(String(path ?? ''))
     const root = resolve(this.#workspaceRoot)
@@ -937,11 +942,9 @@ export class QQRuntime extends EventEmitter {
     const stat = statSync(abs)
     if (!stat.isFile() || stat.size === 0) throw new Error(`dsh-qq: not a readable image file: ${abs}`)
     if (stat.size > 20 * 1024 * 1024) throw new Error('dsh-qq: image is larger than 20MB')
-    const ext = extname(abs).toLowerCase()
-    if (!['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp'].includes(ext)) {
-      throw new Error(`dsh-qq: unsupported image extension: ${ext}`)
-    }
-    return await this.#materialUrl({ bot, data: readFileSync(abs), ext })
+    const data = readFileSync(abs)
+    if (!imageInfo(data)) throw new Error(`dsh-qq: unsupported image bytes: ${abs}`)
+    return await this.#materialUrl({ bot, data })
   }
 
   /**
@@ -949,11 +952,7 @@ export class QQRuntime extends EventEmitter {
    * inline, optionally under a caption, as a single msg_type=2 message.
    */
   async #sendMarkdownImage({ bot, kind, target, abs, text, msgId, msgSeq }) {
-    const { url } = await this.#materialUrl({
-      bot,
-      data: readFileSync(abs),
-      ext: extname(abs).toLowerCase(),
-    })
+    const { url } = await this.#materialUrl({ bot, data: readFileSync(abs) })
     const content = markdownImageContent({ text, url })
     return await this.send({ botId: bot.id, kind, target, text: content, msgId, msgSeq, markdown: true })
   }

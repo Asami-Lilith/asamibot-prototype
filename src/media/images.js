@@ -10,7 +10,9 @@
 
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
-import { extname, join } from 'node:path'
+import { join } from 'node:path'
+
+import { sniffImage, sniffSize } from './image-fetch.js'
 
 const DEFAULT_MAX_BYTES = 100 * 1024 * 1024
 const DEFAULT_MAX_AGE_DAYS = 30
@@ -18,13 +20,22 @@ const MAX_IMAGE_BYTES = 20 * 1024 * 1024
 const INDEX_NAME = 'index.json'
 const PRUNED_NAME = 'pruned.jsonl'
 
-const EXTENSIONS = {
-  'image/jpeg': 'jpg',
-  'image/jpg': 'jpg',
-  'image/png': 'png',
-  'image/gif': 'gif',
-  'image/webp': 'webp',
-  'image/bmp': 'bmp',
+export const IMAGE_MIME = {
+  jpg: 'image/jpeg',
+  png: 'image/png',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  bmp: 'image/bmp',
+}
+
+/**
+ * Identify an image from its bytes. QQ occasionally declares a PNG while
+ * sending JPEG (or omits dimensions), so the bytes are the source of truth.
+ * @returns {{ ext: string, contentType: string } | undefined}
+ */
+export function imageInfo(buffer) {
+  const ext = sniffImage(buffer)
+  return ext ? { ext, contentType: IMAGE_MIME[ext] } : undefined
 }
 
 function imagesDir(chatDir) {
@@ -62,13 +73,6 @@ export function totalImageBytes(chatDir) {
     .reduce((sum, entry) => sum + (Number(entry.bytes) || 0), 0)
 }
 
-function extensionFor(contentType, filename) {
-  const byType = EXTENSIONS[String(contentType || '').toLowerCase()]
-  if (byType) return byType
-  const byName = extname(String(filename || '')).replace('.', '').toLowerCase()
-  return /^[a-z0-9]{1,5}$/.test(byName) ? byName : 'bin'
-}
-
 /** Whether one QQ attachment looks like an image we should download. */
 export function isImageAttachment(attachment) {
   const type = String(attachment?.content_type || '').toLowerCase()
@@ -98,8 +102,18 @@ export async function storeIncomingImage(chatDir, { seq, attachment, at = new Da
   }
   if (bytes.byteLength === 0 || bytes.byteLength > MAX_IMAGE_BYTES) return null
 
+  const actual = imageInfo(bytes)
+  if (!actual) {
+    // A 200 response with an HTML error page or an unsupported format (AVIF,
+    // HEIC, …) must not be stored as a broken image.
+    throw new Error(`not a supported image: declared ${attachment.content_type || 'unknown'}`)
+  }
+  const { ext, contentType } = actual
+  const measured = sniffSize(bytes)
+  const width = measured?.width || Number(attachment.width) || undefined
+  const height = measured?.height || Number(attachment.height) || undefined
+
   const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 8)
-  const ext = extensionFor(attachment.content_type, attachment.filename)
   const dir = imagesDir(chatDir)
   mkdirSync(dir, { recursive: true })
   const name = `${String(seq).padStart(6, '0')}-${hash}.${ext}`
@@ -111,17 +125,18 @@ export async function storeIncomingImage(chatDir, { seq, attachment, at = new Da
     bytes: bytes.byteLength,
     at,
     seq,
-    width: Number(attachment.width) || undefined,
-    height: Number(attachment.height) || undefined,
+    width,
+    height,
+    contentType,
     original: attachment.filename || undefined,
   })
   saveImageIndex(chatDir, index)
   return {
     ref: `images/${name}`,
     bytes: bytes.byteLength,
-    width: attachment.width,
-    height: attachment.height,
-    contentType: String(attachment.content_type || '').toLowerCase() || `image/${ext === 'jpg' ? 'jpeg' : ext}`,
+    width,
+    height,
+    contentType,
   }
 }
 
