@@ -1,0 +1,13 @@
+# Use DeepSeek's native Search API with account billing (send the signed-in
+# account token instead of requiring DEEPSEEK_API_KEY).
+# NOTE: the Search API bills per call; the free alternative is the
+# server-side `web_search` model turn, which the shipped provider only reuses
+# an account token for on the `deepseek-account` model route.
+- id: web
+  config:
+    searchProvider: deepseek-search-api
+    fetchProvider: http
+
+- id: web-deepseek-api
+  config:
+    searchBilling: account

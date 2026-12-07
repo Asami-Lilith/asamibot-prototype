@@ -1,0 +1,23 @@
+# dsh-qq bundle patch.
+#
+# 1. Inserts the QQ channel plugin row. Runtime settings come from env
+#    (QQ_BOT_APP_ID + QQ_BOT_SECRET) or an optional JSON file
+#    (default: $DSH_HOME/qq/config.json, override with DSH_QQ_CONFIG or the row's
+#    configPath), so one bundle works on any machine.
+# 2. Extends AGENTS.md project-root discovery with the `.qq-workspace` marker
+#    written into every bot workspace, so a bot's workspace-level system prompt
+#    (its AGENTS.md) is loaded exactly there and does not climb into unrelated
+#    parent directories. This replaces the shipped row's whole config, so
+#    maxBytes is restated with the shipped value.
+- insert:
+    - id: dsh-qq
+      name: '@local/dsh-qq'
+      config:
+        configPath: ''
+
+- id: agent-instructions
+  config:
+    maxBytes: 65536
+    projectRootMarkers:
+      - .git
+      - .qq-workspace

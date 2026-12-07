@@ -1,0 +1,43 @@
+{
+  "name": "@local/dsh-qq",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "QQ channel for DeepSeek Harness: official QQ Bot OpenAPI gateway, env-only setup, per-bot workspaces.",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "src",
+    "scripts",
+    "docs",
+    "skills",
+    "locale/*.json",
+    "icon.svg",
+    "cordis.patch.yml",
+    ".env.example",
+    "config.example.json",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "check": "node --check index.js && find src -name '*.js' -exec node --check {} \\;",
+    "echo": "node dev/echo.mjs",
+    "init": "node scripts/init-workspaces.mjs",
+    "test": "node --test",
+    "validate-seed": "node scripts/validate-seed.mjs",
+    "sessions": "node scripts/session-dump.mjs",
+    "deploy": "bash deploy/deploy.sh",
+    "doctor": "node scripts/doctor.mjs"
+  },
+  "engines": {
+    "node": ">=22.5"
+  }
+}

@@ -1,0 +1,29 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+
+import { isDragonWorkspace, sessionCwd } from '../../src/media/dragon.js'
+
+const scope = { workspaceRoot: '/srv/qq/workspaces', botId: 'dragon-bot' }
+
+test('allows the configured workspace and its children', () => {
+  assert.equal(isDragonWorkspace('/srv/qq/workspaces/dragon-bot', scope), true)
+  assert.equal(isDragonWorkspace('/srv/qq/workspaces/dragon-bot/tmp', scope), true)
+})
+
+test('refuses another bot workspace or a prefix lookalike', () => {
+  assert.equal(isDragonWorkspace('/srv/qq/workspaces/other-bot', scope), false)
+  assert.equal(isDragonWorkspace('/srv/qq/workspaces/dragon-bot2', scope), false)
+  assert.equal(isDragonWorkspace(undefined, scope), false)
+  assert.equal(isDragonWorkspace('/srv/qq/workspaces/dragon-bot', {}), false)
+})
+
+test('reads the cwd from session.header, with meta as a fallback', () => {
+  assert.equal(sessionCwd({ header: { cwd: '/a/gm' } }), '/a/gm')
+  assert.equal(sessionCwd({ meta: { cwd: '/a/gm' } }), '/a/gm')
+  assert.equal(sessionCwd({ header: {} }), undefined)
+  assert.equal(sessionCwd(undefined), undefined)
+})
+
+test('tolerates a trailing slash in the session cwd', () => {
+  assert.equal(isDragonWorkspace('/srv/qq/workspaces/dragon-bot/', scope), true)
+})
