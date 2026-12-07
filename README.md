@@ -77,6 +77,9 @@ dsh-qq/
 │   │   ├── index.js          # 查询 / 随机抽卡
 │   │   ├── tags.js           # 标签归一化与同义词
 │   │   └── command.js        # #角色 参数解析
+│   ├── kaomoji/              # 精选颜文字（qq_kaomoji 工具）
+│   │   ├── index.js          # 分组随机、数据校验
+│   │   └── data.json         # 9 组，FontVibe 精选子集
 │   ├── search-provider.js    # DSH web.search 适配
 ├── test/                     # 与 src 分组对应的 node:test
 ├── scripts/                  # 一次性/运维脚本（Bangumi 导入、工作区初始化、会话调试）
@@ -84,6 +87,7 @@ dsh-qq/
 ├── skills/                   # 离线技能（QQ API v2、可选人设）
 ├── deploy/                   # 服务器部署（直接 tar/ssh，不使用 git）
 ├── dev/echo.mjs              # 不依赖 DSH 的独立回显 runner
+├── THIRD_PARTY_NOTICES.md    # 第三方数据署名（FontVibe / Bangumi）
 ├── .env.example              # 凭据模板（无真实值）
 └── config.example.json       # 可选高级配置模板（无真实值）
 ```
@@ -212,6 +216,32 @@ DSH 的系统提示词有两条互补的扩展路径，dsh-qq 两条都用得上
   `qq_bangumi_*` 工具按工作区 `tools.json` 开关。
 - 详见 [docs/bangumi.md](docs/bangumi.md)。
 
+## 颜文字工具（可选）
+
+`qq_kaomoji` 只把 9 个情绪组告诉模型，不把整库塞进上下文。模型调用时拿回几个随机候选，
+自己挑一个写进回复；工具本身不发送消息。
+
+| group | 场景 |
+|---|---|
+| `shy` | 害羞 / 慌乱 |
+| `tsun` | 嘴硬 / 傲娇 |
+| `angry` | 生气 / 说教 |
+| `sulk` | 无奈 / 吐槽 |
+| `happy` | 开心 / 被夸 |
+| `sad` | 委屈 / 失落 |
+| `panic` | 震惊 / 慌张 |
+| `soft` | 温柔 / 放心 |
+| `smug` | 得意 / 逞强 |
+
+```text
+qq_kaomoji({ group: "shy", count: 3, exclude: ["(*/ω＼*)"] })
+→ { group, label, when, candidates: ["…", "…", "…"] }
+```
+
+`kaomoji.enabled: false` 可全局关闭；单个工作区也可以把 `qq_kaomoji` 放进 `tools.json`
+的 `disabled` 数组。数据是 FontVibe 的精选子集（CC BY 4.0），只保留 QQ 里显示稳定的脸，
+来源和改动见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
 ## 人设 skill
 
 人设放在 bot 工作区的 skill 目录：
@@ -268,6 +298,15 @@ DSH_QQ_SERVER=user@host DSH_QQ_TARGET=/path/to/dsh-qq npm run deploy
 - `config.example.json` / `.env.example` 只有占位符。
 - 不要在 issue、截图、日志里贴 AppSecret；泄露后到 QQ 开放平台重置并更新服务器。
 
+## 数据来源
+
+- **颜文字**：`src/kaomoji/data.json` 是 [FontVibe Kaomoji Dataset](https://github.com/Funovate/fontvibe-kaomoji)
+  的精选子集，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 使用；本仓库做了删减、
+  重新分组和标注。完整署名与改动说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- **Bangumi**：工具读取的 SQLite 由 [bangumi/Archive](https://github.com/bangumi/Archive) 的公开
+  Wiki 数据导出在本地构建；Archive、dump 和数据库都不进入本仓库。展示时保留「Bangumi 番组计划」出处。
+- **QQ 官方 API 文档**：`skills/qq-api-v2/` 是本地离线副本，已在 `.gitignore` 中排除，不随仓库分发。
+
 ## License
 
-MIT，见 [LICENSE](LICENSE)。
+代码 MIT，见 [LICENSE](LICENSE)；第三方数据许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

@@ -26,6 +26,7 @@ test('builds a usable config from env alone', () => {
   assert.equal(config.mode, 'agent')
   assert.equal(config.workspaceRoot, '/tmp/dsh-home/qq/workspaces')
   assert.equal(config.stateDir, '/tmp/dsh-home/qq/state')
+  assert.equal(config.kaomoji.enabled, true)
   assert.equal(config.bots.length, 1)
   assert.deepEqual(
     { id: config.bots[0].id, appId: config.bots[0].appId, secret: config.bots[0].secret },

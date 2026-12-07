@@ -11,6 +11,7 @@ import { join, resolve } from 'node:path'
 
 import { Bangumi, BangumiNsfwError, BangumiOfflineError } from '../bangumi/index.js'
 import { botIdFromWorkspace, isDragonWorkspace, renderDragon, sessionCwd } from '../media/dragon.js'
+import { KAOMOJI_GROUP_IDS, pickKaomoji } from '../kaomoji/index.js'
 import { searchHistory } from './history.js'
 import { collectCandidates, downloadCandidates } from '../media/image-pipeline.js'
 import { assertToolEnabled } from './workspace-tools.js'
@@ -80,6 +81,15 @@ const SEARCH_DESCRIPTION = [
   'messages with a few neighboring messages around each hit. The DSH session may have been',
   'compacted; this tool reads the original history.jsonl and is how older details are recovered.',
   'All keywords must appear in the message (case-insensitive).',
+].join(' ')
+
+const KAOMOJI_DESCRIPTION = [
+  'Return a few random kaomoji candidates for one emotion group. This tool does not send anything.',
+  'Use it when a reply naturally carries a face, then pick the candidate that fits and put it at the',
+  'end of the reply or on its own line. Skip it for factual answers, tool results, or serious topics.',
+  'Groups: shy (flustered/embarrassed), tsun (denying/tsundere), angry (scolding),',
+  'sulk (exasperated/teasing), happy (pleased/praised), sad (hurt), panic (shocked),',
+  'soft (gentle/relieved), smug (proud). Pass exclude with faces already used in the conversation.',
 ].join(' ')
 
 const LIST_DESCRIPTION = 'List QQ chats the dsh-qq channel knows about, with bot id, kind, openid, title and last activity.'
@@ -282,6 +292,51 @@ const searchOutput = {
   render(_args, value) {
     const lines = value.matches.map(match => `- line ${match.line} [${match.at}] ${match.sender}: ${match.content}`)
     return [{ type: 'text', text: `Scanned ${value.scanned} messages.\n${lines.join('\n') || 'No matches.'}` }]
+  },
+}
+
+const kaomojiParameters = {
+  type: 'object',
+  properties: {
+    group: {
+      type: 'string',
+      enum: [...KAOMOJI_GROUP_IDS],
+      description: 'Emotion group: shy, tsun, angry, sulk, happy, sad, panic, soft or smug.',
+    },
+    count: {
+      type: 'integer',
+      minimum: 1,
+      maximum: 8,
+      description: 'Number of random, unique candidates to return. Default 3.',
+    },
+    exclude: {
+      type: 'array',
+      items: { type: 'string' },
+      description: 'Faces already used in this conversation; omit them from the candidates.',
+    },
+  },
+  required: ['group'],
+  additionalProperties: false,
+}
+
+const kaomojiOutput = {
+  schema: {
+    type: 'object',
+    properties: {
+      group: { type: 'string' },
+      label: { type: 'string' },
+      when: { type: 'string' },
+      candidates: { type: 'array', items: { type: 'string' } },
+    },
+    required: ['group', 'label', 'candidates'],
+    additionalProperties: false,
+  },
+  render(_args, value) {
+    const lines = value.candidates.map((face, index) => `${index + 1}. ${face}`)
+    return [{
+      type: 'text',
+      text: `${value.group}（${value.label}）：\n${lines.join('\n')}\n挑一个合适的写进回复；候选只是参考，不合适就不用。`,
+    }]
   },
 }
 
@@ -1207,7 +1262,18 @@ const profileSchema = {
     },
   }
 
+  const kaomojiTool = {
+    name: 'qq_kaomoji',
+    description: KAOMOJI_DESCRIPTION,
+    parameters: kaomojiParameters,
+    output: kaomojiOutput,
+    async execute(args) {
+      return pickKaomoji(args)
+    },
+  }
+
   const registered = [sendTool, listTool, searchTool, voiceTool, imageTool, imageLinkTool, cardTool, findTool, stickerTool, syncTool]
+  if (config?.kaomoji?.enabled !== false) registered.splice(registered.length - 1, 0, kaomojiTool)
   if (config?.bangumi?.enabled) registered.splice(registered.length - 1, 0, bangumiRandomTool, bangumiSearchTool, bangumiSubjectTool, bangumiCharacterTool)
   if (config?.dragon?.enabled) registered.splice(registered.length - 1, 0, dragonTool)
 

@@ -104,6 +104,7 @@ PM2
 | `qq_send_image` | 已实现 | 工作区内本地图片，`file_type=1` + `msg_type=7` |
 | `qq_image_url` | 已实现 | 图片转存为 Markdown 素材，返回可复用的 `qqbot-media://` 外链 |
 | `qq_send_card` | 已实现 | 图文卡片 `msg_type=8`（`card.type=tuwen`） |
+| `qq_kaomoji` | 已实现 | 按 9 个情绪组随机返回颜文字候选，模型自选；不发送消息 |
 | `qq_bangumi_random` | 可选 | 本地 Archive 索引随机抽 ACGN 角色（NSFW 三层过滤） |
 | `qq_bangumi_search` | 可选 | 按名字查角色/作品 |
 | `qq_bangumi_subject` / `qq_bangumi_character` | 可选 | 作品 / 角色详情 |
