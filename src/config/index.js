@@ -98,6 +98,8 @@ export function normalizeConfig(fileConfig, env = process.env, { path = defaultC
   if (env?.DSH_QQ_PROVIDER) config.agent.provider = env.DSH_QQ_PROVIDER
   if (env?.DSH_QQ_MODEL) config.agent.model = env.DSH_QQ_MODEL
 
+  config.kaomoji = { enabled: true, ...(config.kaomoji || {}) }
+
   const fromEnv = botFromEnv(env)
   let bots = Array.isArray(config.bots) ? config.bots : []
   if (bots.length === 0) {

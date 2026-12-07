@@ -13,3 +13,6 @@ projectRoot 由 `.git` 决定；工作区没有 `.git` 时回退为会话 cwd，
 `lilith-persona`，拿不准语气时回看，不要重复加载。
 
 仓库里的 `skills/lilith-persona/SKILL.md` 是可选示例；部署时同步到工作区，不需要就删掉。
+
+人设里的颜文字候选由 `qq_kaomoji` 提供（9 个情绪组，只返回候选、不发送消息）；
+数据在 `src/kaomoji/data.json`，来源与许可见 `THIRD_PARTY_NOTICES.md`。

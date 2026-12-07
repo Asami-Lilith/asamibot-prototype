@@ -60,6 +60,9 @@
     "maxBytes": 209715200,
     "maxAgeDays": 90
   },
+  "kaomoji": {
+    "enabled": true
+  },
   "tts": {
     "enabled": false,
     "mode": "clone",

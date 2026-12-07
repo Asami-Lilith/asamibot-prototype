@@ -93,6 +93,8 @@ DSH_QQ_MODEL=deepseek-v4.1-flash
 
 - **语音**：`tts.enabled: true` + `MIMO_API_KEY`（或 `apiKeyEnv` 指定的变量）+ 参考音频。
 - **Bangumi**：`bangumi.enabled: true` + 预先构建的 `bangumi.db`；工具和 `#角色` 只在开启时注册。
+- **颜文字**：`kaomoji.enabled: true`（默认开）时注册 `qq_kaomoji`；只把 9 个情绪组告诉模型，
+  候选按组随机返回，工具不发送消息。单个工作区也可用 `tools.json` 单独关闭。
 - **龙图**：`dragon.enabled: true` + Python 环境；`dragon.botId` 指定唯一允许的工作区。
 - **ambient**：`ambient.enabled: true` 后才对没 @ 的群消息做批处理判断。
 

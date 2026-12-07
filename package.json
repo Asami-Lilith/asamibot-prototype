@@ -20,6 +20,7 @@
     "cordis.patch.yml",
     ".env.example",
     "config.example.json",
+    "THIRD_PARTY_NOTICES.md",
     "README.md"
   ],
   "dsh": {
@@ -33,6 +34,7 @@
     "init": "node scripts/init-workspaces.mjs",
     "test": "node --test",
     "validate-seed": "node scripts/validate-seed.mjs",
+    "kaomoji:check": "node scripts/kaomoji-check.mjs",
     "sessions": "node scripts/session-dump.mjs",
     "deploy": "bash deploy/deploy.sh",
     "doctor": "node scripts/doctor.mjs",
