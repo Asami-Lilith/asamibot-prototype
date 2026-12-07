@@ -266,3 +266,7 @@ DSH_QQ_SERVER=user@host DSH_QQ_TARGET=/path/to/dsh-qq npm run deploy
 - `.env`、`config.json`、工作区、历史、日志、数据库都在 `.gitignore` 里。
 - `config.example.json` / `.env.example` 只有占位符。
 - 不要在 issue、截图、日志里贴 AppSecret；泄露后到 QQ 开放平台重置并更新服务器。
+
+## License
+
+MIT，见 [LICENSE](LICENSE)。
