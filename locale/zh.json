@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "QQ 通道",
+    "description": "通过 QQ 官方机器人 OpenAPI 接入 QQ，把群聊和私聊变成 DeepSeek Harness 的工作区通道。回显模式用于验证链路，agent 模式为每个会话运行一个 DSH 会话。",
+    "detail": "docs/DETAIL.md"
+  }
+}

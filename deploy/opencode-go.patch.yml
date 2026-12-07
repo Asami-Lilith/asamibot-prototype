@@ -1,0 +1,34 @@
+# OpenCode Go route (DeepSeek V4.1 Flash only) for a dsh profile.
+# The key lives in ~/.dsh/.env as OPENCODE_API_KEY and never enters this file.
+# No gateway-specific header is needed: DSH/pi-ai requests are recognized
+# (bare HTTP without x-opencode-session is what gets MissingSessionID).
+- id: llm-pi-ai
+  config:
+    providers:
+      opencode-go:
+        displayName: OpenCode Go
+        apiKeyEnv: OPENCODE_API_KEY
+        api: openai-completions
+        baseURL: https://opencode.ai/zen/go/v1
+        defaultContextWindow: 262144
+        defaultMaxTokens: 32768
+        compat:
+          supportsDeveloperRole: false
+          maxTokensField: max_tokens
+          thinkingFormat: deepseek
+        models:
+          - id: deepseek-v4.1-flash
+            name: DeepSeek V4.1 Flash
+            contextWindow: 262144
+            maxTokens: 32768
+            input: [text, image]
+            reasoningEfforts:
+              off:
+              low: low
+              high: high
+              max: max
+
+- id: agent-default-model
+  config:
+    provider: opencode-go
+    model: deepseek-v4.1-flash

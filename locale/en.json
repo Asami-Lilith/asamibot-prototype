@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "QQ channel",
+    "description": "Connects QQ bots through the official QQ Bot OpenAPI and turns QQ groups and private chats into a DeepSeek Harness workspace channel. Echo mode replies to verify the link; agent mode runs one DSH session per chat.",
+    "detail": "docs/DETAIL.md"
+  }
+}

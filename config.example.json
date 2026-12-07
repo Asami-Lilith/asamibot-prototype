@@ -1,0 +1,92 @@
+{
+  "_doc": [
+    "Optional. For one bot you only need QQ_BOT_APP_ID and QQ_BOT_SECRET in $DSH_HOME/.env.",
+    "Env vars override this file. Keep secrets in .env (or secretEnv), not in this JSON.",
+    "Copy to $DSH_HOME/qq/config.json (or point DSH_QQ_CONFIG at it) when you need advanced options."
+  ],
+  "mode": "agent",
+  "bots": [
+    {
+      "id": "qq",
+      "name": "QQ Bot",
+      "appId": "",
+      "secretEnv": "QQ_BOT_SECRET",
+      "enabled": true
+    }
+  ],
+  "agent": {
+    "provider": "",
+    "model": "",
+    "maxTokens": 5000,
+    "timeoutMs": 240000,
+    "temperature": null,
+    "reasoningEffort": ""
+  },
+  "history": {
+    "injectMaxChars": 180000
+  },
+  "images": {
+    "maxBytesPerChat": 104857600,
+    "maxAgeDays": 30,
+    "cacheMaxBytes": 209715200,
+    "cacheMaxAgeDays": 7
+  },
+  "echo": {
+    "prefix": "【回显】",
+    "maxChars": 1200
+  },
+  "ambient": {
+    "enabled": false,
+    "batchMs": 2500,
+    "minIntervalMs": 15000,
+    "maxPerMinute": 4
+  },
+  "rest": {
+    "enabled": true,
+    "adminOpenIds": []
+  },
+  "commands": {
+    "enabled": true,
+    "auto": true
+  },
+  "markdown": {
+    "enabled": true,
+    "images": true
+  },
+  "stickers": {
+    "enabled": true,
+    "minCount": 2,
+    "maxCount": 200,
+    "maxBytes": 209715200,
+    "maxAgeDays": 90
+  },
+  "tts": {
+    "enabled": false,
+    "mode": "clone",
+    "apiKeyEnv": "MIMO_API_KEY",
+    "baseUrl": "https://api.xiaomimimo.com/v1",
+    "model": "mimo-v2.5-tts-voiceclone",
+    "refAudioPath": "/path/to/voice-reference.wav",
+    "stylePrompt": "",
+    "maxChars": 800,
+    "timeoutMs": 120000
+  },
+  "dragon": {
+    "enabled": false,
+    "botId": "qq",
+    "pythonPath": "python3",
+    "scriptPath": "/path/to/dsh-qq/scripts/dragon-gen.py",
+    "packageSrc": "",
+    "dataDir": "",
+    "timeoutMs": 20000
+  },
+  "bangumi": {
+    "enabled": false,
+    "db": "/path/to/bangumi.db",
+    "mirrors": [
+      "https://bgmapi.anibt.net"
+    ],
+    "timeoutMs": 35000,
+    "imageCacheDays": 30
+  }
+}

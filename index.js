@@ -1,0 +1,95 @@
+/**
+ * DSH Host plugin entry for the QQ channel.
+ *
+ * The plugin is usable with environment variables alone:
+ *
+ *   QQ_BOT_APP_ID=...
+ *   QQ_BOT_SECRET=...
+ *
+ * A JSON config file is optional and only needed for advanced setups
+ * (multiple bots, TTS, Bangumi, ambient chat). See docs/CONFIG.md.
+ *
+ * @module dsh-qq
+ */
+
+import { bootstrapConfig } from './src/config/bootstrap.js'
+import { QQRuntime } from './src/chat/runtime.js'
+import { AgentChannel } from './src/agent/channel.js'
+import { registerAccountSearch } from './src/search-provider.js'
+import { registerTools } from './src/chat/tools.js'
+
+export const name = 'dsh-qq'
+export const inject = ['tools', 'agents']
+
+function loggerFor(ctx) {
+  const raw = ctx.logger
+  // DSH's logger sink is not always attached to the process streams (the sdk/web
+  // profiles differ), so lifecycle lines also go to stdout/stderr for PM2.
+  return {
+    info: message => { raw?.info?.(message); console.log(message) },
+    warn: message => { raw?.warn?.(message); console.warn(message) },
+    error: message => { raw?.error?.(message); console.error(message) },
+    debug: message => { raw?.debug?.(message); if (process.env.DSH_QQ_DEBUG) console.log(message) },
+  }
+}
+
+export { loadConfig } from './src/config/index.js'
+
+export function apply(ctx, rowConfig = {}) {
+  const logger = loggerFor(ctx)
+  try {
+    return applyInner(ctx, rowConfig, logger)
+  } catch (error) {
+    logger.error(`[dsh-qq] apply failed: ${error?.stack || error}`)
+    throw error
+  }
+}
+
+function applyInner(ctx, rowConfig, logger) {
+  const { path, config, source, error, envFile } = bootstrapConfig(rowConfig)
+  if (!config) {
+    logger.error(`[dsh-qq] ${error}`)
+    return
+  }
+
+  const where = source === 'env' ? 'environment variables' : source === 'file+env' ? `${path} + environment` : path
+  logger.info(`[dsh-qq] config ${where} (mode=${config.mode}, bots=${config.bots.length})`)
+  logger.info(envFile.skipped
+    ? `[dsh-qq] env file not found: ${envFile.path}`
+    : `[dsh-qq] env file ${envFile.path}: loaded ${envFile.loaded} value(s)`)
+
+  let runtime
+  try {
+    runtime = new QQRuntime({ config, logger })
+  } catch (error) {
+    logger.error(`[dsh-qq] invalid config: ${error?.stack || error}`)
+    return
+  }
+
+  ctx.effect(() => {
+    runtime.start().catch(error => logger.error(`[dsh-qq] start failed: ${error?.message || error}`))
+    return () => {
+      void runtime.stop().catch(error => logger.error(`[dsh-qq] stop failed: ${error?.message || error}`))
+    }
+  }, 'dsh-qq.lifecycle()')
+
+  if (config.mode === 'agent') {
+    const channel = new AgentChannel({ ctx, runtime, config, logger })
+    ctx.effect(() => () => channel.dispose(), 'dsh-qq.agent-channel()')
+    logger.info('[dsh-qq] agent mode: one DSH session per QQ chat')
+  }
+
+  ctx.inject(['web'], webCtx => {
+    if (config.search?.accountProvider === 'custom') {
+      webCtx.effect(() => registerAccountSearch(webCtx, { logger }), 'dsh-qq.web-search()')
+    }
+    void webCtx.web.searchReady?.()
+      .then(ready => logger.info(`[dsh-qq] web search ready: ${ready}`))
+      .catch(error => logger.warn(`[dsh-qq] web search readiness check failed: ${error?.message || error}`))
+  })
+
+  registerTools(ctx, runtime, logger, config)
+  logger.info('[dsh-qq] plugin applied')
+
+  return { runtime }
+}
