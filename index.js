@@ -13,6 +13,7 @@
  */
 
 import { bootstrapConfig } from './src/config/bootstrap.js'
+import { createLogger } from './src/logging.js'
 import { QQRuntime } from './src/chat/runtime.js'
 import { AgentChannel } from './src/agent/channel.js'
 import { registerAccountSearch } from './src/search-provider.js'
@@ -22,15 +23,13 @@ export const name = 'dsh-qq'
 export const inject = ['tools', 'agents']
 
 function loggerFor(ctx) {
-  const raw = ctx.logger
   // DSH's logger sink is not always attached to the process streams (the sdk/web
-  // profiles differ), so lifecycle lines also go to stdout/stderr for PM2.
-  return {
-    info: message => { raw?.info?.(message); console.log(message) },
-    warn: message => { raw?.warn?.(message); console.warn(message) },
-    error: message => { raw?.error?.(message); console.error(message) },
-    debug: message => { raw?.debug?.(message); if (process.env.DSH_QQ_DEBUG) console.log(message) },
-  }
+  // profiles differ), so lifecycle lines also go to stdout/stderr for PM2. The
+  // structured logger adds level labels, event names and per-bot/group limits.
+  return createLogger({
+    mirror: ctx.logger,
+    level: process.env.DSH_QQ_LOG_LEVEL || (process.env.DSH_QQ_DEBUG ? 'debug' : 'info'),
+  })
 }
 
 export { loadConfig } from './src/config/index.js'
@@ -51,6 +50,7 @@ function applyInner(ctx, rowConfig, logger) {
     logger.error(`[dsh-qq] ${error}`)
     return
   }
+  logger.configure(config.logging)
 
   const where = source === 'env' ? 'environment variables' : source === 'file+env' ? `${path} + environment` : path
   logger.info(`[dsh-qq] config ${where} (mode=${config.mode}, bots=${config.bots.length})`)

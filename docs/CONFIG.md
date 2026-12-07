@@ -96,6 +96,48 @@ DSH_QQ_MODEL=deepseek-v4.1-flash
 - **龙图**：`dragon.enabled: true` + Python 环境；`dragon.botId` 指定唯一允许的工作区。
 - **ambient**：`ambient.enabled: true` 后才对没 @ 的群消息做批处理判断。
 
+
+## 日志
+
+日志格式：
+
+```
+16:18:49.123 ℹ INFO  message.received  bot=qq kind=group chat=… text="…"
+16:18:50.001 ▲ WARN  gateway.close  bot=qq code=4009
+         ↳ reason=Session timed out
+```
+
+时间、级别符号、级别名、事件名、字段都在同一行；长文本按配置截断。
+
+| 配置 | 默认 | 说明 |
+|---|---|---|
+| `logging.level` | `info` | `debug` / `info` / `warn` / `error`；也可用 `DSH_QQ_LOG_LEVEL` |
+| `logging.maxLineChars` | `2000` | 单行上限，超出加 `…[clipped]` |
+| `logging.maxDetailChars` | `160` | 字段值默认上限 |
+| `logging.botLimits` | `{}` | 按 bot id 覆盖上限，如 `{"qq": 80}` |
+| `logging.groupLimits` | `{}` | 按群/用户 openid 覆盖上限，如 `{"30D9431D…": 40}` |
+
+```json
+"logging": {
+  "level": "info",
+  "maxDetailChars": 160,
+  "botLimits": { "qq": 80 },
+  "groupLimits": { "30D9431D29862BBD03B4DE1178DF5A7B": 40 }
+}
+```
+
+secret / token / password / apiKey 字段会被自动打码为 `***`。
+
+查看日志：
+
+```bash
+npm run logs                 # 最近 200 行，带颜色和缩进
+npm run logs -- --follow     # 持续跟踪
+npm run logs -- --bot qq --level warn
+npm run logs -- --event message.received --group 30D9431D --lines 50
+pm2 logs dsh-qq --raw --lines 100 | node scripts/logs.mjs --stdin
+```
+
 ## 安全
 
 - `.env`、`config.json` 已在 `.gitignore` 中；

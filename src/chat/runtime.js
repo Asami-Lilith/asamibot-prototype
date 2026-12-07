@@ -459,7 +459,7 @@ export class QQRuntime extends EventEmitter {
         logger: this.#log,
       })
       bot.on('ready', sessionId => {
-        this.#log.info?.(`[dsh-qq:${bot.id}] ready (session ${sessionId})`)
+        this.#log.event?.('info', 'gateway.ready', { bot: bot.id, session: String(sessionId || '').slice(0, 8) })
         void bot.getSelf().then(self => {
           const ids = new Set(this.#selfIds.get(bot.id) ?? [])
           if (self?.id) ids.add(String(self.id))
@@ -471,7 +471,7 @@ export class QQRuntime extends EventEmitter {
         }
       })
       bot.on('error', error => {
-        this.#log.error?.(`[dsh-qq:${bot.id}] ${error?.message || error}`)
+        this.#log.event?.('error', 'gateway.error', { bot: bot.id, error: error?.message || error })
       })
       bot.on('event', packet => {
         void this.#handleEvent(bot, packet)
@@ -496,13 +496,21 @@ export class QQRuntime extends EventEmitter {
 
   async #handleEvent(bot, packet) {
     const { type, data, id } = packet
-    this.#log.debug?.(`[dsh-qq:${bot.id}] dispatch ${type}`)
+    this.#log.event?.('debug', 'gateway.dispatch', { bot: bot.id, type, seq: packet.seq, id: String(id || '').slice(0, 12) })
     const atEvent = type === 'GROUP_AT_MESSAGE_CREATE'
     const kind = atEvent || type === 'GROUP_MESSAGE_CREATE'
       ? 'group'
       : type === 'C2C_MESSAGE_CREATE' ? 'c2c' : ''
     if (!kind) {
-      this.#log.debug?.(`[dsh-qq:${bot.id}] unhandled event ${type}`)
+      // Membership / interaction / recall events are not handled yet, but they
+      // are still useful in the log when debugging a group.
+      this.#log.event?.('info', 'gateway.event.unhandled', {
+        bot: bot.id,
+        type,
+        seq: packet.seq,
+        group: data?.group_openid || data?.group_id,
+        user: data?.author?.member_openid || data?.author?.user_openid || data?.openid,
+      })
       return
     }
 
@@ -570,7 +578,16 @@ export class QQRuntime extends EventEmitter {
     if (kind === 'group' && this.#config.commands?.auto !== false) {
       void this.syncCommands({ botId: bot.id }).catch(error => this.#log.debug?.(`[dsh-qq:${bot.id}] command sync skipped: ${error?.message || error}`))
     }
-    this.#log.info?.(`[dsh-qq:${bot.id}] ${kind} ${chatId.slice(0, 8)} ${atEvent ? 'at' : mentioned ? 'mention' : 'ambient'} message ${String(content).slice(0, 40)}`)
+    this.#log.event?.('info', 'message.received', {
+      bot: bot.id,
+      kind,
+      group: chatId,
+      via: atEvent ? 'at' : mentioned ? 'mention' : 'ambient',
+      sender: sender ? String(sender).slice(0, 12) : undefined,
+      chars: String(content ?? '').length,
+      images: images.length,
+      text: content,
+    })
 
     const command = restCommand(content)
     if (command) {
@@ -975,12 +992,12 @@ export class QQRuntime extends EventEmitter {
     recent.push(now)
     buffer.turns = recent
     buffer.lastTurnAt = now
-    this.#log.info?.(`[dsh-qq:${botId}] ambient batch (${messages.length}) asking the agent whether to join`)
+    this.#log.event?.('info', 'ambient.batch', { bot: botId, kind, group: chatId, count: messages.length })
     this.emit('message', ambientTurnPayload({ key, botId, kind, chatId, title, messages }))
   }
 
   /** Download image attachments, enforce the per-chat budget, and return refs. */
-  async #collectImages(chatDir, attachments, seq, { bot, label, sender } = {}) {
+  async #collectImages(chatDir, attachments, seq, { bot, kind, chatId, label, sender } = {}) {
     if (!Array.isArray(attachments) || attachments.length === 0) return []
     const images = []
     for (const attachment of attachments) {
@@ -989,6 +1006,15 @@ export class QQRuntime extends EventEmitter {
         const stored = await storeIncomingImage(chatDir, { seq, attachment, at: new Date().toISOString() })
         if (stored) {
           images.push(stored)
+          this.#log.event?.('debug', 'image.stored', {
+            bot: bot?.id,
+            kind,
+            group: chatId,
+            ref: stored.ref,
+            bytes: stored.bytes,
+            width: stored.width,
+            height: stored.height,
+          })
           // Popular images graduate into the bot's sticker library, labelled by
           // the message text they arrived with.
           const library = bot ? this.stickersFor(bot.id) : undefined
@@ -997,7 +1023,9 @@ export class QQRuntime extends EventEmitter {
               const bytes = readFileSync(join(chatDir, stored.ref))
               const ext = String(stored.ref).split('.').pop()
               const result = library.record({ data: bytes, ext, label, sender })
-              if (result.promoted) this.#log.info?.(`[dsh-qq:${bot.id}] sticker promoted ${result.count}×: ${result.path}`)
+              if (result.promoted) {
+                this.#log.event?.('info', 'sticker.promoted', { bot: bot.id, group: chatId, count: result.count, path: result.path })
+              }
             } catch (error) {
               this.#log.debug?.(`[dsh-qq] sticker record failed: ${error?.message || error}`)
             }
@@ -1011,7 +1039,9 @@ export class QQRuntime extends EventEmitter {
     const maxBytes = Number(this.#config?.images?.maxBytesPerChat) || undefined
     const maxAgeDays = Number(this.#config?.images?.maxAgeDays) || undefined
     const pruned = pruneChatImages(chatDir, { maxBytes, maxAgeDays })
-    if (pruned.length > 0) this.#log.info?.(`[dsh-qq] pruned ${pruned.length} expired/oversized image(s)`)
+    if (pruned.length > 0) {
+      this.#log.event?.('info', 'image.pruned', { bot: bot?.id, kind, group: chatId, count: pruned.length })
+    }
     return images
   }
 
@@ -1125,6 +1155,16 @@ export class QQRuntime extends EventEmitter {
         this.#log.warn?.(`[dsh-qq:${bot.id}] markdown reply rejected, retrying as text: ${error?.message || error}`)
         result = await deliver(false)
       }
+
+      this.#log.event?.('info', 'message.sent', {
+        bot: bot.id,
+        kind,
+        group: target,
+        seq,
+        markdown: asMarkdown,
+        chars: body.length,
+        msgId: msgId ? String(msgId).slice(0, 12) : undefined,
+      })
 
       const previous = this.#chats[key]
       const at = new Date().toISOString()

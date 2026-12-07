@@ -35,7 +35,8 @@
     "validate-seed": "node scripts/validate-seed.mjs",
     "sessions": "node scripts/session-dump.mjs",
     "deploy": "bash deploy/deploy.sh",
-    "doctor": "node scripts/doctor.mjs"
+    "doctor": "node scripts/doctor.mjs",
+    "logs": "node scripts/logs.mjs"
   },
   "engines": {
     "node": ">=22.5"

@@ -88,5 +88,12 @@
     ],
     "timeoutMs": 35000,
     "imageCacheDays": 30
+  },
+  "logging": {
+    "level": "info",
+    "maxLineChars": 2000,
+    "maxDetailChars": 160,
+    "botLimits": {},
+    "groupLimits": {}
   }
 }

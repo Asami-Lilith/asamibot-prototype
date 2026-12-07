@@ -230,6 +230,7 @@ workspaces/<bot>/.dsh/skills/<persona>/SKILL.md
 npm run check
 npm test
 npm run doctor      # 校验 env + QQ token
+npm run logs        # 格式化查看 PM2 日志
 ```
 
 ## 查看 DSH 会话与工具调用
