@@ -158,8 +158,10 @@ export class AgentChannel {
     this.#unsubscribe = ctx.on('session/event', this.#onSessionEvent)
     this.#tuningUnsubscribe = ctx.on('agent/request', this.#onAgentRequest)
     const effort = normalizeReasoningEffort(config?.agent?.reasoningEffort)
-    logger.info?.(`[dsh-qq] tuning: temperature=${this.#temperature ?? 'provider default'}`
-      + ` reasoningEffort=${effort ?? 'provider default'}`)
+    logger.event?.('info', 'agent.tuning', {
+      temperature: this.#temperature ?? 'provider-default',
+      reasoningEffort: effort ?? 'provider-default',
+    })
   }
 
   dispose() {
@@ -260,7 +262,34 @@ export class AgentChannel {
   }
 
   #onSessionEvent = (session, event) => {
-    if (event?.type !== 'assistant/message') return
+    if (!event?.type) return
+    const sessionId = String(session?.id ?? '').slice(0, 8)
+    if (event.type === 'turn/start') {
+      this.#log.event?.('debug', 'agent.turn.start', { session: sessionId })
+      return
+    }
+    if (event.type === 'turn/end') {
+      this.#log.event?.('debug', 'agent.turn.end', { session: sessionId })
+      return
+    }
+    if (event.type === 'tool/call') {
+      this.#log.event?.('debug', 'agent.tool.call', {
+        session: sessionId,
+        tool: event.data?.name,
+        args: event.data?.arguments,
+      })
+      return
+    }
+    if (event.type === 'tool/result') {
+      this.#log.event?.('debug', 'agent.tool.result', {
+        session: sessionId,
+        tool: event.data?.name,
+        ok: event.data?.isError !== true,
+        result: event.data?.content,
+      })
+      return
+    }
+    if (event.type !== 'assistant/message') return
     const buffer = this.#buffers.get(session.id)
     if (!buffer?.collecting) return
     const text = assistantText(event.data?.message)
@@ -300,6 +329,14 @@ export class AgentChannel {
       const imageSources = via === 'ambient'
         ? (messages ?? []).flatMap(item => item.images ?? [])
         : images ?? []
+      this.#log.event?.('info', 'agent.turn.start', {
+        bot: botId,
+        kind,
+        group: chatId,
+        via: via || 'at',
+        chars: String(content ?? '').length,
+        images: imageSources.length,
+      })
       let prompt
       if (via === 'resume') {
         prompt = content
@@ -353,7 +390,13 @@ export class AgentChannel {
         prompt = content
       } else if (via === 'ambient') {
         const spoke = this.#runtime.outboundCount(payload.key) > before
-        this.#log.info?.(`[dsh-qq:${botId}] ambient turn finished: ${spoke ? 'spoke' : 'stayed silent'}`)
+        this.#log.event?.('info', 'agent.turn.end', {
+          bot: botId,
+          kind,
+          group: chatId,
+          via: 'ambient',
+          outcome: spoke ? 'spoke' : 'silent',
+        })
         return
       }
 
@@ -415,7 +458,15 @@ export class AgentChannel {
         }
       }
       if (parked) this.#savePending(payload.key, parked)
-      this.#log.info?.(`[dsh-qq:${botId}] replied ${chunks.length} chunk(s) to ${kind} ${chatId.slice(0, 8)}`)
+      this.#log.event?.('info', 'agent.turn.end', {
+        bot: botId,
+        kind,
+        group: chatId,
+        via: via || 'at',
+        chunks: chunks.length,
+        chars: reply.length,
+        parked: parked ? parked.length : 0,
+      })
     } catch (error) {
       this.#log.error?.(`[dsh-qq:${botId}] agent answer failed: ${error?.stack || error}`)
     }
@@ -467,14 +518,14 @@ export class AgentChannel {
       }
       try {
         handle = await this.#ctx.agents.resume(resumeOptions)
-        this.#log.info?.(`[dsh-qq:${botId}] resumed session ${mapped.sessionId}`)
+        this.#log.event?.('info', 'agent.session.resumed', { bot: botId, session: String(mapped.sessionId).slice(0, 8) })
       } catch (error) {
         // A log written before messages carried identities still replays live but
         // fails the resume validator; repair it and retry before giving up.
         if (this.#repairSession(mapped.sessionId, error)) {
           try {
             handle = await this.#ctx.agents.resume(resumeOptions)
-            this.#log.info?.(`[dsh-qq:${botId}] resumed session ${mapped.sessionId} after repair`)
+            this.#log.event?.('info', 'agent.session.resumed', { bot: botId, session: String(mapped.sessionId).slice(0, 8), repaired: true })
           } catch (retryError) {
             this.#log.warn?.(`[dsh-qq:${botId}] resume ${mapped.sessionId} still failed after repair: ${retryError?.message || retryError}`)
           }

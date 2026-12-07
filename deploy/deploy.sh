@@ -62,7 +62,7 @@ ssh "$SERVER" "${NODE_BIN:+export PATH=$NODE_BIN:\$PATH; }cd '$TARGET' && node -
 
 if [ "$restart" -eq 1 ]; then
   echo "==> restarting dsh-qq"
-  ssh "$SERVER" "${NODE_BIN:+export PATH=$NODE_BIN:\$PATH; }pm2 restart dsh-qq --update-env >/dev/null && pm2 list | grep dsh-qq"
+  ssh "$SERVER" "${NODE_BIN:+export PATH=$NODE_BIN:\$PATH; }cd '$TARGET' && DSH_QQ_ROOT='$TARGET' pm2 startOrRestart deploy/ecosystem.config.cjs --update-env >/dev/null && pm2 list | grep dsh-qq"
 fi
 
 echo "==> deployed"
