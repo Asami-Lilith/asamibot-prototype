@@ -20,6 +20,7 @@ import { inspectReply, isMetaAck } from './quality.js'
 import { repairSessionFile } from './session-repair.js'
 import { normalizeReasoningEffort, normalizeTemperature, tuneProposal } from './tuning.js'
 import { botWorkspacePath } from '../chat/workspace.js'
+import { imageInfo } from '../media/images.js'
 
 const MAX_REPLY_CHARS = 3000
 const MAX_REPLY_CHUNKS = 5
@@ -363,11 +364,20 @@ export class AgentChannel {
         const attachments = this.#ctx.get('attachments')
         for (const image of imageSources.slice(0, 4)) {
           try {
-            const mediaType = image.contentType === 'image/jpg' ? 'image/jpeg' : image.contentType
-            if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(mediaType)) continue
             if (!attachments) throw new Error('attachment service unavailable')
             const data = readFileSync(join(dir, image.ref))
-            const ref = await attachments.saveImage({ data, mediaType, name: image.ref })
+            // QQ metadata is sometimes wrong (PNG declared, JPEG bytes); DSH
+            // validates the declared MIME against the magic bytes.
+            const actual = imageInfo(data)
+            const mediaType = actual?.contentType || (image.contentType === 'image/jpg' ? 'image/jpeg' : image.contentType)
+            if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(mediaType)) {
+              this.#log.event?.('warn', 'image.attach.skipped', {
+                bot: botId, group: chatId, ref: image.ref, contentType: mediaType,
+              })
+              continue
+            }
+            const name = actual ? String(image.ref).replace(/\.[^.]+$/, `.${actual.ext}`) : image.ref
+            const ref = await attachments.saveImage({ data, mediaType, name })
             contentBlocks.push({ type: 'image', attachment: ref })
           } catch (error) {
             this.#log.warn?.(`[dsh-qq:${botId}] image attach failed: ${error?.message || error}`)

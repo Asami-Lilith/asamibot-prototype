@@ -66,3 +66,58 @@ test('prunes oldest images when the byte budget is exceeded', () => {
   assert.deepEqual(pruned, ['images/000001-a.jpg'])
   assert.equal(existsSync(join(chat, 'images', '000002-b.jpg')), true)
 })
+
+test('identifies real image bytes instead of trusting QQ metadata', async () => {
+  const dir = makeChat()
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01])
+  const previous = globalThis.fetch
+  globalThis.fetch = async () => ({
+    ok: true,
+    arrayBuffer: async () => jpeg.buffer.slice(jpeg.byteOffset, jpeg.byteOffset + jpeg.byteLength),
+  })
+  try {
+    const stored = await import('../../src/media/images.js').then(({ storeIncomingImage }) => storeIncomingImage(dir, {
+      seq: 7,
+      attachment: { url: 'https://example.test/x', content_type: 'image/png', filename: 'x.png' },
+    }))
+    assert.match(stored.ref, /\.jpg$/)
+    assert.equal(stored.contentType, 'image/jpeg')
+    assert.equal(existsSync(join(dir, stored.ref)), true)
+  } finally {
+    globalThis.fetch = previous
+  }
+})
+
+test('reads dimensions from the bytes and rejects non-images', async () => {
+  const dir = makeChat()
+  const png = Buffer.alloc(33)
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(png, 0)
+  png.writeUInt32BE(1080, 16)
+  png.writeUInt32BE(1037, 20)
+  const previous = globalThis.fetch
+  globalThis.fetch = async () => ({
+    ok: true,
+    arrayBuffer: async () => png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength),
+  })
+  try {
+    const { storeIncomingImage } = await import('../../src/media/images.js')
+    const stored = await storeIncomingImage(dir, {
+      seq: 8,
+      attachment: { url: 'https://example.test/y', content_type: 'image/jpeg', filename: 'y.jpg' },
+    })
+    assert.match(stored.ref, /\.png$/)
+    assert.deepEqual({ width: stored.width, height: stored.height, type: stored.contentType },
+      { width: 1080, height: 1037, type: 'image/png' })
+
+    globalThis.fetch = async () => ({
+      ok: true,
+      arrayBuffer: async () => new TextEncoder().encode('<html>nope</html>').buffer,
+    })
+    await assert.rejects(
+      () => storeIncomingImage(dir, { seq: 9, attachment: { url: 'https://example.test/z', content_type: 'image/png' } }),
+      /not a supported image/,
+    )
+  } finally {
+    globalThis.fetch = previous
+  }
+})

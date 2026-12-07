@@ -108,7 +108,8 @@ export async function downloadImage(rawUrl, { maxBytes = 20 * 1024 * 1024, timeo
   const result = await fetchFollow(rawUrl, { headers: { accept: 'image/*,*/*;q=0.8' }, timeoutMs, maxBytes, signal })
   const ext = sniffImage(result.data)
   if (!ext) throw new Error(`not an image: ${result.contentType || 'unknown type'}`)
-  return { ...result, ext }
+  // The declared content-type is often wrong (or generic); report the bytes.
+  return { ...result, ext, contentType: `image/${ext === 'jpg' ? 'jpeg' : ext}` }
 }
 
 /** Fetch one HTML page for image extraction. */
