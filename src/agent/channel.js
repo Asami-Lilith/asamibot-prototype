@@ -24,6 +24,8 @@ import { imageInfo } from '../media/images.js'
 
 const MAX_REPLY_CHARS = 3000
 const MAX_REPLY_CHUNKS = 5
+const MAX_BATCH_MESSAGES = 20
+const MAX_QUEUE_PAYLOADS = 50
 
 /**
  * One line of the ambient transcript. An image-only message has no text, so
@@ -33,6 +35,89 @@ export function formatAmbientLine(item) {
   const count = Array.isArray(item?.images) ? item.images.length : 0
   const marker = count > 0 ? `（图片×${count}）` : ''
   return `[${item?.at ?? ''}] ${item?.sender ?? ''}: ${marker}${item?.content ?? ''}`
+}
+
+function payloadEntries(payload) {
+  if (payload?.via === 'ambient' && Array.isArray(payload.messages)) {
+    return payload.messages.map(item => ({
+      at: item.at,
+      sender: item.sender,
+      content: item.content,
+      images: item.images ?? [],
+      id: item.id,
+      dir: item.dir,
+      seedCount: item.seedCount,
+    }))
+  }
+  return [{
+    at: payload?.at,
+    sender: payload?.sender,
+    content: payload?.content,
+    images: payload?.images ?? [],
+    id: payload?.msgId,
+    dir: payload?.dir,
+    seedCount: payload?.seedCount,
+  }]
+}
+
+/**
+ * Combine messages that arrived while the previous agent turn was still
+ * running. The first message of the previous turn is already in context, so
+ * only the queued payloads are included here.
+ *
+ * The result deliberately keeps one `msgId` (the newest) because QQ passive
+ * replies are tied to a single inbound message. The agent is told to answer
+ * the accumulated messages in one turn and to merge tool calls where possible.
+ */
+export function mergeBatchedPayloads(payloads, { maxMessages = MAX_BATCH_MESSAGES } = {}) {
+  const list = Array.isArray(payloads) ? payloads : []
+  if (list.length === 0) return null
+
+  const all = []
+  for (const payload of list) all.push(...payloadEntries(payload))
+
+  const seen = new Set()
+  const unique = []
+  for (const entry of all) {
+    const marker = entry.id ? `id:${entry.id}` : `${entry.at}|${entry.sender}|${entry.content}`
+    if (seen.has(marker)) continue
+    seen.add(marker)
+    unique.push(entry)
+  }
+  unique.sort((a, b) => String(a.at ?? '').localeCompare(String(b.at ?? '')))
+
+  const kept = unique.length > maxMessages ? unique.slice(-maxMessages) : unique
+  const last = kept.at(-1) ?? {}
+  const lastPayload = list.at(-1) ?? {}
+  const images = []
+  const imageRefs = new Set()
+  for (const entry of kept) {
+    for (const image of entry.images ?? []) {
+      if (!image?.ref || imageRefs.has(image.ref)) continue
+      imageRefs.add(image.ref)
+      images.push(image)
+    }
+  }
+
+  return {
+    key: lastPayload.key,
+    botId: lastPayload.botId,
+    botName: lastPayload.botName,
+    kind: lastPayload.kind,
+    chatId: lastPayload.chatId,
+    title: lastPayload.title,
+    content: kept.map(entry => formatAmbientLine(entry)).join('\n'),
+    sender: last.sender ?? '',
+    via: list.some(payload => payload.via !== 'ambient') ? 'batched' : 'ambient',
+    msgId: last.id || lastPayload.msgId || '',
+    at: last.at || lastPayload.at || new Date().toISOString(),
+    dir: last.dir || lastPayload.dir,
+    images,
+    seedCount: last.seedCount ?? lastPayload.seedCount ?? 0,
+    messages: kept,
+    batchCount: kept.length,
+    batchDropped: unique.length - kept.length,
+  }
 }
 
 /** Extract visible text from one assistant message. */
@@ -137,7 +222,8 @@ export class AgentChannel {
   #sessions
   #handles = new Map()
   #buffers = new Map()
-  #queues = new Map()
+  #active = new Set()
+  #batches = new Map()
   #unsubscribe
   #tuningUnsubscribe
   #temperature
@@ -174,6 +260,8 @@ export class AgentChannel {
       void handle.dispose().catch(() => {})
     }
     this.#handles.clear()
+    this.#active.clear()
+    this.#batches.clear()
   }
 
   /**
@@ -297,23 +385,59 @@ export class AgentChannel {
     if (text) buffer.parts.push(text)
   }
 
-  #onMessage = async (payload) => {
+  #onMessage = (payload) => {
     if (this.#disposed) return
     const key = payload.key
-    const previous = this.#queues.get(key) ?? Promise.resolve()
-    const next = previous
-      .catch(() => {})
-      .then(() => this.#answer(payload))
-    this.#queues.set(key, next)
+    if (this.#active.has(key)) {
+      const batch = this.#batches.get(key) ?? []
+      batch.push(payload)
+      if (batch.length > MAX_QUEUE_PAYLOADS) batch.shift()
+      this.#batches.set(key, batch)
+      this.#log.event?.('info', 'agent.message.queued', {
+        bot: payload.botId,
+        kind: payload.kind,
+        group: payload.chatId,
+        via: payload.via || 'at',
+        pending: batch.length,
+      })
+      return
+    }
+    void this.#drain(key, payload)
+  }
+
+  async #drain(key, first) {
+    this.#active.add(key)
+    let payload = first
     try {
-      await next
+      while (payload && !this.#disposed) {
+        await this.#answer(payload)
+        const queued = this.#batches.get(key)
+        this.#batches.delete(key)
+        payload = queued?.length ? mergeBatchedPayloads(queued) : null
+        if (payload) {
+          this.#log.event?.('info', 'agent.batch.merged', {
+            bot: payload.botId,
+            kind: payload.kind,
+            group: payload.chatId,
+            count: payload.batchCount,
+            dropped: payload.batchDropped || undefined,
+          })
+        }
+      }
     } finally {
-      if (this.#queues.get(key) === next) this.#queues.delete(key)
+      this.#active.delete(key)
+      // A message can arrive between the loop's last check and this cleanup.
+      const queued = this.#batches.get(key)
+      if (queued?.length) {
+        this.#batches.delete(key)
+        const merged = mergeBatchedPayloads(queued)
+        if (merged) void this.#drain(key, merged)
+      }
     }
   }
 
   async #answer(payload) {
-    const { botId, kind, chatId, content, msgId, sender, title, via, messages, images, dir, seedCount } = payload
+    const { botId, kind, chatId, content, msgId, sender, title, via, messages, images, dir, seedCount, batchCount = 1, batchDropped = 0 } = payload
     try {
       // A parked tail (from an over-budget reply) is delivered first when the
       // user asks to continue; it does not start an agent turn.
@@ -337,20 +461,33 @@ export class AgentChannel {
         via: via || 'at',
         chars: String(content ?? '').length,
         images: imageSources.length,
+        ...(batchCount > 1 ? { batched: batchCount } : {}),
       })
       let prompt
       if (via === 'resume') {
         prompt = content
       } else if (via === 'ambient') {
         const lines = (messages ?? []).map(formatAmbientLine).join('\n')
+        const batchNote = batchCount > 1
+          ? `（其中 ${batchCount} 条是上一回合期间积压合并的${batchDropped ? `，另有 ${batchDropped} 条较早的已省略` : ''}；可以一次处理，减少发送工具调用次数。）`
+          : ''
         prompt = [
           '（QQ 群里最近的消息，没有 @ 你。你可以选择插话，也可以保持沉默。）',
+          batchNote,
           lines,
           ...(imageSources.length > 0 ? ['（消息里的图片已经直接给你了，能看的话就据此评论。）'] : []),
           '',
           `要插话就调用 qq_send_message（botId=${botId}, kind=${kind}, target=${chatId}${msgId ? `, replyToMsgId=${msgId}` : ''}），需要语音就用 qq_send_voice；`,
           '不想说就直接结束回合，不要输出准备发送的文字，也不要解释你为什么沉默。',
-        ].join('\n')
+        ].filter(Boolean).join('\n')
+      } else if (via === 'batched') {
+        const header = kind === 'group'
+          ? `（QQ 群消息，发送者：${sender || 'unknown'}；kind=group, target=${chatId}）`
+          : `（QQ 私聊消息；kind=c2c, target=${chatId}）`
+        const note = batchCount > 1
+          ? `（你上一条消息还没处理完，下面 ${batchCount} 条消息按时间顺序积压合并${batchDropped ? `，另有 ${batchDropped} 条较早的已省略` : ''}。请一次性处理，不要逐条回复；能合并就合并，减少 qq_send_message / qq_send_image / qq_send_voice 的调用次数。）`
+          : ''
+        prompt = [header, note, content].filter(Boolean).join('\n')
       } else {
         const hint = via === 'mention' ? '，有人在群里 @ 了你' : ''
         // Tools that need an explicit target (card / image / voice) read it here.

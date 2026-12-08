@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { EventEmitter } from 'node:events'
 import { test } from 'node:test'
 
-import { AgentChannel, splitReply } from '../../src/agent/channel.js'
+import { AgentChannel, mergeBatchedPayloads, splitReply } from '../../src/agent/channel.js'
 
 function makeRuntime(root) {
   const runtime = new EventEmitter()
@@ -78,6 +78,27 @@ test('splitReply packs the whole reply into the passive-reply budget', () => {
   assert.equal(over.chunks.length, 5)
   assert.equal(over.chunks.join('').length, 15000)
   assert.equal(over.rest.length, 5000)
+})
+
+test('mergeBatchedPayloads keeps order, newest msgId and unique images', () => {
+  const merged = mergeBatchedPayloads([
+    {
+      key: 'lili:group:g1', botId: 'lili', kind: 'group', chatId: 'g1', title: '群 g1',
+      content: '第二条', sender: 'u2', via: 'at', msgId: 'msg-2', at: '2026-12-08T10:00:02Z',
+      images: [{ ref: 'images/2.webp' }],
+    },
+    {
+      key: 'lili:group:g1', botId: 'lili', kind: 'group', chatId: 'g1', title: '群 g1',
+      content: '第三条', sender: 'u3', via: 'mention', msgId: 'msg-3', at: '2026-12-08T10:00:03Z',
+      images: [{ ref: 'images/3.webp' }],
+    },
+  ])
+  assert.equal(merged.via, 'batched')
+  assert.equal(merged.batchCount, 2)
+  assert.equal(merged.msgId, 'msg-3')
+  assert.match(merged.content, /第二条/)
+  assert.match(merged.content, /第三条/)
+  assert.deepEqual(merged.images.map(image => image.ref), ['images/2.webp', 'images/3.webp'])
 })
 
 test('agent mode seeds, pins read-only, replies and persists the mapping', async () => {
@@ -218,4 +239,112 @@ test('parks the remaining chunks when the passive reply budget runs out', async 
   assert.ok(parked.length > 0)
   // Chunks are joined with a blank line, so compare after dropping whitespace.
   assert.equal(parked.replace(/\s/g, ''), longText.slice(runtime.sent[0].text.length))
+})
+
+test('coalesces messages that arrive during an active turn into one follow-up', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-qq-batch-'))
+  const runtime = makeRuntime(root)
+  seedHistory(runtime, 'lili', 'group', 'g1', [
+    { at: '2026-12-08T10:00:00Z', sender: 'u1', content: '第一条' },
+  ])
+
+  const events = new EventEmitter()
+  const followups = []
+  let releaseFirst
+  const firstGate = new Promise(resolve => { releaseFirst = resolve })
+  const ctx = {
+    get: () => undefined,
+    on(name, handler) {
+      events.on(name, handler)
+      return () => events.off(name, handler)
+    },
+    agents: {
+      get: () => undefined,
+      resume: async () => { throw new Error('no such session') },
+      create: async options => {
+        const session = {
+          id: options.sessionId,
+          appended: [],
+          append(type, data) { this.appended.push([type, data]) },
+        }
+        let calls = 0
+        const agent = {
+          id: options.sessionId,
+          session,
+          followup(message) {
+            calls += 1
+            const text = message.content?.[0]?.text ?? ''
+            followups.push(text)
+            if (calls === 1) {
+              void firstGate.then(() => {
+                events.emit('session/event', session, {
+                  type: 'assistant/message',
+                  data: { message: { content: [{ type: 'text', text: '回复一' }] } },
+                })
+              })
+            } else {
+              setTimeout(() => {
+                events.emit('session/event', session, {
+                  type: 'assistant/message',
+                  data: { message: { content: [{ type: 'text', text: '回复二' }] } },
+                })
+              }, 0)
+            }
+          },
+          async whenIdle() {
+            if (calls === 1) await firstGate
+            await new Promise(resolve => setTimeout(resolve, 10))
+          },
+        }
+        return { agent, dispose: async () => {} }
+      },
+    },
+  }
+
+  const channel = new AgentChannel({
+    ctx,
+    runtime,
+    config: { mode: 'agent', history: { injectMaxChars: 1000 } },
+    logger: { info() {}, warn() {}, error() {} },
+  })
+
+  const payload = (content, msgId, at) => ({
+    key: 'lili:group:g1',
+    botId: 'lili',
+    kind: 'group',
+    chatId: 'g1',
+    title: '群 g1',
+    content,
+    sender: msgId === 'msg-2' ? 'u2' : 'u3',
+    via: 'at',
+    msgId,
+    at,
+  })
+
+  runtime.emit('message', payload('第一条', 'msg-1', '2026-12-08T10:00:01Z'))
+
+  const startDeadline = Date.now() + 1000
+  while (followups.length === 0 && Date.now() < startDeadline) {
+    await new Promise(resolve => setTimeout(resolve, 5))
+  }
+  assert.equal(followups.length, 1)
+
+  runtime.emit('message', payload('第二条', 'msg-2', '2026-12-08T10:00:02Z'))
+  runtime.emit('message', payload('第三条', 'msg-3', '2026-12-08T10:00:03Z'))
+  releaseFirst()
+
+  const deadline = Date.now() + 2000
+  while (runtime.sent.length < 2 && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 10))
+  }
+  channel.dispose()
+
+  assert.equal(followups.length, 2)
+  assert.doesNotMatch(followups[1], /第一条/)
+  assert.match(followups[1], /第二条/)
+  assert.match(followups[1], /第三条/)
+  assert.match(followups[1], /积压合并/)
+  assert.match(followups[1], /减少 qq_send_message/)
+  assert.deepEqual(runtime.sent.map(message => message.text), ['回复一', '回复二'])
+  assert.equal(runtime.sent[1].msgId, 'msg-3')
 })
