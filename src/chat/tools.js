@@ -15,6 +15,7 @@ import { KAOMOJI_GROUP_IDS, pickKaomoji } from '../kaomoji/index.js'
 import { AIGENGTU_TONES, AIGENGTU_TYPES, AigengtuArchive } from '../aigengtu/index.js'
 import { searchHistory } from './history.js'
 import { collectCandidates, downloadCandidates } from '../media/image-pipeline.js'
+import { imageInfo } from '../media/images.js'
 import { assertToolEnabled } from './workspace-tools.js'
 
 const SEND_DESCRIPTION = [
@@ -475,9 +476,14 @@ export function registerTools(ctx, runtime, logger, config) {
     let path = materialized.get(key)
     if (path && existsSync(path)) return path
     const data = readFileSync(item.imagePath)
+    // The archive names every file .webp, but some are actually PNG/JPEG.
+    // read_image validates the extension against the bytes, so store with the
+    // real extension instead of trusting the filename.
+    const actual = imageInfo(data)
+    if (!actual) throw new Error(`aigengtu image has unsupported bytes: ${item.imagePath}`)
     const stored = runtime.imageCache(botId).put({
       data,
-      ext: 'webp',
+      ext: actual.ext,
       url: item.source,
       pageUrl: 'https://aigengtu.com/',
     })
