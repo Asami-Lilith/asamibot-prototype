@@ -72,10 +72,13 @@ const DRAGON_DESCRIPTION = [
 ].join(' ')
 
 const STICKER_DESCRIPTION = [
-  'List the emoji/sticker images this group has reused, optionally filtered by caption keywords.',
-  'Stickers are collected automatically from images the group sends more than once.',
-  'Read a returned path before sending it with qq_send_image(path=...);',
-  'skip anything political, sexual, violent or off-topic, and send at most one per reply.',
+  'Unified sticker tool with two sources. It does not send anything; read the chosen image before qq_send_image.',
+  'source="archive" (default): search the local aigengtu meme archive by caption tone for your own daily/emotional reactions.',
+  'source="group": search stickers this group has actually reused; use it when the group is joking or derailing ("开串"),',
+  'when someone just used a similar sticker and echoing it fits (déjà vu), or when mirroring the group\'s own meme language.',
+  'Archive: tone + count (default 10), optional type, withPaths=true for image paths, exclude ids, or id for one exact image.',
+  'Group: optional query keywords and limit 1-10; omit query for the most-used stickers.',
+  'Both return workspace paths. Read the image first, send at most one sticker per reply, and combine freely with kaomoji.',
 ].join(' ')
 
 const SEARCH_DESCRIPTION = [
@@ -92,17 +95,6 @@ const KAOMOJI_DESCRIPTION = [
   'Groups: shy (flustered/embarrassed), tsun (denying/tsundere), angry (scolding),',
   'sulk (exasperated/teasing), happy (pleased/praised), sad (hurt), panic (shocked),',
   'soft (gentle/relieved), smug (proud). Pass exclude with faces already used in the conversation.',
-].join(' ')
-
-const AIGENGTU_DESCRIPTION = [
-  'Search the local aigengtu (GengJing / DeepSeek-chan) meme archive by caption tone.',
-  'This does not send anything. Call it to get random captions, pick one id, then call it again',
-  'with that id to copy the exact webp into the workspace; read the image before qq_send_image.',
-  'Prefer this over plain text for short reactions, especially at an emotional beat; do not wait to be asked.',
-  'Tones: cute, sarcastic, self_deprecating, healing, aggressive, chuuni_abstract, formal, meaningless.',
-  'Optional type: meme_caption, character_line, wordplay, rant. count defaults to 10 (max 20);',
-  'pass exclude with ids already shown. Set withPaths=true to materialize the candidates and skip the',
-  'second lookup. The archive is searched by caption labels; image labels are ignored.',
 ].join(' ')
 
 const LIST_DESCRIPTION = 'List QQ chats the dsh-qq channel knows about, with bot id, kind, openid, title and last activity.'
@@ -353,48 +345,64 @@ const kaomojiOutput = {
   },
 }
 
-const aigengtuParameters = {
+const stickerParameters = {
   type: 'object',
   properties: {
+    source: {
+      type: 'string',
+      enum: ['archive', 'group'],
+      description: 'archive (default) for your own reactions; group for stickers this group has reused.',
+    },
     botId: { type: 'string', description: 'Configured bot id; omit for the current workspace bot.' },
     tone: {
       type: 'string',
       enum: [...Object.keys(AIGENGTU_TONES)],
-      description: 'Caption tone: cute, sarcastic, self_deprecating, healing, aggressive, chuuni_abstract, formal or meaningless.',
+      description: 'Archive source: caption tone: cute, sarcastic, self_deprecating, healing, aggressive, chuuni_abstract, formal or meaningless.',
     },
     count: {
       type: 'integer',
       minimum: 1,
       maximum: 20,
-      description: 'Number of random captions to return. Default 10.',
+      description: 'Archive source: number of random captions to return. Default 10.',
     },
     type: {
       type: 'string',
       enum: [...Object.keys(AIGENGTU_TYPES)],
-      description: 'Optional caption type: meme_caption, character_line, wordplay or rant.',
+      description: 'Archive source: optional caption type: meme_caption, character_line, wordplay or rant.',
     },
     exclude: {
       type: 'array',
       items: { type: 'string' },
-      description: 'Image ids already shown; omit them from the captions.',
+      description: 'Archive source: image ids already shown; omit them from the captions.',
     },
     id: {
       type: 'string',
-      description: 'Exact image id. When set, skip the caption search and return the materialized image path.',
+      description: 'Archive source: exact image id. Skip the caption search and return the materialized image path.',
     },
     withPaths: {
       type: 'boolean',
-      description: 'Materialize every returned caption and include its workspace path, saving a second lookup.',
+      description: 'Archive source: materialize every returned caption and include its workspace path.',
+    },
+    query: {
+      type: 'string',
+      description: 'Group source: optional keywords matched against the sticker captions.',
+    },
+    limit: {
+      type: 'integer',
+      minimum: 1,
+      maximum: 10,
+      description: 'Group source: number of stickers to return. Default 5.',
     },
   },
   additionalProperties: false,
 }
 
-const aigengtuOutput = {
+const stickerOutput = {
   schema: {
     type: 'object',
     properties: {
-      mode: { type: 'string', enum: ['search', 'item'] },
+      mode: { type: 'string', enum: ['archive-search', 'archive-item', 'group-search'] },
+      source: { type: 'string', enum: ['archive', 'group'] },
       tone: { type: 'string' },
       label: { type: 'string' },
       total: { type: 'integer' },
@@ -426,16 +434,42 @@ const aigengtuOutput = {
       width: { type: 'integer' },
       height: { type: 'integer' },
       path: { type: 'string' },
-      source: { type: 'string' },
+      sourceUrl: { type: 'string' },
+      stickers: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            path: { type: 'string' },
+            hash: { type: 'string' },
+            count: { type: 'integer' },
+            labels: { type: 'array', items: { type: 'string' } },
+            lastSeenAt: { type: 'string' },
+          },
+          required: ['path', 'hash'],
+          additionalProperties: false,
+        },
+      },
     },
     required: ['mode'],
     additionalProperties: false,
   },
   render(_args, value) {
-    if (value.mode === 'item') {
+    if (value.mode === 'archive-item') {
       return [{
         type: 'text',
         text: `[${value.id}] ${value.caption}\n${value.typeLabel || ''}；${(value.tones || []).join(' / ')}\n图片：${value.path}\n先用 read_image 看一眼，确认合适再 qq_send_image(path=...)。`,
+      }]
+    }
+    if (value.mode === 'group-search') {
+      if (!value.stickers?.length) {
+        return [{ type: 'text', text: '没有匹配的群友表情包；可以换关键词，或改用 source="archive" 找一张自己的。' }]
+      }
+      const lines = value.stickers.map(item =>
+        `- ${item.path}（${item.count}×；${(item.labels || []).join(' / ') || '无标签'}）`)
+      return [{
+        type: 'text',
+        text: `群友表情包：\n${lines.join('\n')}\n挑一张 read_image 看一眼，再 qq_send_image(path=...)。`,
       }]
     }
     if (!value.candidates?.length) {
@@ -447,7 +481,7 @@ const aigengtuOutput = {
     })
     const hint = value.candidates.some(item => item.path)
       ? '挑一条，先用 read_image 看一眼，再 qq_send_image(path=...)。'
-      : '选一个 id，再调 qq_aigengtu({ id }) 拿图片；发前先 read_image。'
+      : '选一个 id，再调 qq_sticker({ source: "archive", id }) 拿图片；发前先 read_image。'
     return [{
       type: 'text',
       text: `${value.label}（${value.tone}）候选：共 ${value.total} 条\n${lines.join('\n')}\n${hint}`,
@@ -467,7 +501,7 @@ export function registerTools(ctx, runtime, logger, config) {
     ? new AigengtuArchive({ root: config.aigengtu.archiveRoot })
     : null
   if (aigengtu && !aigengtu.available) {
-    logger.warn(`[dsh-qq] aigengtu archive not found at ${aigengtu.root}; qq_aigengtu disabled`)
+    logger.warn(`[dsh-qq] aigengtu archive not found at ${aigengtu.root}; qq_sticker archive source disabled`)
   }
   const materialized = new Map()
 
@@ -807,59 +841,6 @@ export function registerTools(ctx, runtime, logger, config) {
         skipped: downloaded.skipped.length + collected.failures.length,
         cacheBytes: stats.bytes,
       }
-    },
-  }
-
-  const stickerTool = {
-    name: 'qq_sticker_list',
-    description: STICKER_DESCRIPTION,
-    parameters: {
-      type: 'object',
-      properties: {
-        botId: { type: 'string', description: 'Configured bot id; defaults to the current workspace bot.' },
-        query: { type: 'string', description: 'Optional keywords matched against the sticker captions.' },
-        limit: { type: 'integer', description: 'How many stickers to return (1-10, default 5).' },
-      },
-      additionalProperties: false,
-    },
-    output: {
-      schema: {
-        type: 'object',
-        properties: {
-          ok: { type: 'boolean' },
-          stickers: {
-            type: 'array',
-            items: {
-              type: 'object',
-              properties: {
-                path: { type: 'string' },
-                hash: { type: 'string' },
-                count: { type: 'integer' },
-                labels: { type: 'array', items: { type: 'string' } },
-                lastSeenAt: { type: 'string' },
-              },
-              required: ['path', 'hash'],
-              additionalProperties: false,
-            },
-          },
-        },
-        required: ['ok', 'stickers'],
-        additionalProperties: false,
-      },
-      render(_args, value) {
-        if (value.stickers.length === 0) return [{ type: 'text', text: 'No reusable sticker matched.' }]
-        return [{ type: 'text', text: `Found ${value.stickers.length} sticker(s):\n`
-          + value.stickers.map(item => `- ${item.path} (${item.count}×, ${item.labels.join(' / ') || '无标签'})`).join('\n') }]
-      },
-    },
-    async execute(args, exec) {
-      const cwdBot = botIdFromWorkspace(sessionCwd(exec?.agent?.session), runtime.workspaceRoot)
-      const botId = args.botId ?? cwdBot
-      const library = runtime.stickersFor(botId)
-      if (!library) throw new Error('表情包库未启用')
-      const limit = Math.min(10, Math.max(1, Number(args.limit) || 5))
-      const stickers = library.search(args.query, limit)
-      return { ok: stickers.length > 0, stickers }
     },
   }
 
@@ -1416,19 +1397,31 @@ const profileSchema = {
     },
   }
 
-  const aigengtuTool = {
-    name: 'qq_aigengtu',
-    description: AIGENGTU_DESCRIPTION,
-    parameters: aigengtuParameters,
-    output: aigengtuOutput,
+  const stickerTool = {
+    name: 'qq_sticker',
+    description: STICKER_DESCRIPTION,
+    parameters: stickerParameters,
+    output: stickerOutput,
     async execute(args, exec) {
       const cwdBot = botIdFromWorkspace(sessionCwd(exec?.agent?.session), runtime.workspaceRoot)
       const botId = args.botId || cwdBot
+      const source = args.source === 'group' ? 'group' : 'archive'
+
+      if (source === 'group') {
+        const library = runtime.stickersFor(botId)
+        if (!library) throw new Error('群友表情包库未启用')
+        const limit = Math.min(10, Math.max(1, Number(args.limit) || 5))
+        const stickers = library.search(args.query, limit)
+        return { mode: 'group-search', source: 'group', stickers }
+      }
+
+      if (!aigengtu?.available) throw new Error('aigengtu 归档未配置；请设置 aigengtu.archiveRoot')
       if (args.id) {
         const item = aigengtu.get(args.id)
         const path = materializeAigengtu(item, botId)
         return {
-          mode: 'item',
+          mode: 'archive-item',
+          source: 'archive',
           id: item.id,
           caption: item.caption,
           story: item.story,
@@ -1438,10 +1431,10 @@ const profileSchema = {
           width: item.width,
           height: item.height,
           path,
-          source: item.source,
+          sourceUrl: item.source,
         }
       }
-      if (!args.tone) throw new Error('qq_aigengtu 需要 tone，或传 id 获取某张图')
+      if (!args.tone) throw new Error('qq_sticker 的 archive 模式需要 tone，或传 id 获取某张图')
       const result = aigengtu.search({
         tone: args.tone,
         count: args.count ?? 10,
@@ -1459,7 +1452,8 @@ const profileSchema = {
         }
       }
       return {
-        mode: 'search',
+        mode: 'archive-search',
+        source: 'archive',
         tone: result.tone,
         label: result.label,
         total: result.total,
@@ -1468,9 +1462,9 @@ const profileSchema = {
     },
   }
 
-  const registered = [sendTool, listTool, searchTool, voiceTool, imageTool, imageLinkTool, cardTool, findTool, stickerTool, syncTool]
+  const registered = [sendTool, listTool, searchTool, voiceTool, imageTool, imageLinkTool, cardTool, findTool, syncTool]
   if (config?.kaomoji?.enabled !== false) registered.splice(registered.length - 1, 0, kaomojiTool)
-  if (aigengtu?.available) registered.splice(registered.length - 1, 0, aigengtuTool)
+  if (aigengtu?.available || config?.stickers?.enabled !== false) registered.splice(registered.length - 1, 0, stickerTool)
   if (config?.bangumi?.enabled) registered.splice(registered.length - 1, 0, bangumiRandomTool, bangumiSearchTool, bangumiSubjectTool, bangumiCharacterTool)
   if (config?.dragon?.enabled) registered.splice(registered.length - 1, 0, dragonTool)
 

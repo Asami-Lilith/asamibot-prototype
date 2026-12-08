@@ -17,5 +17,5 @@ projectRoot 由 `.git` 决定；工作区没有 `.git` 时回退为会话 cwd，
 人设里的颜文字候选由 `qq_kaomoji` 提供（9 个情绪组，只返回候选、不发送消息）；
 数据在 `src/kaomoji/data.json`，来源与许可见 `THIRD_PARTY_NOTICES.md`。
 
-表情包由 `qq_aigengtu` 读取本地 aigengtu 归档：先按文案语气拿候选，再按 id 取图；
+表情包由 `qq_sticker` 统一处理：archive 源读取本地 aigengtu 归档，group 源复刻群友用过的图；
 归档（约 3GB）不进入仓库，路径由 `aigengtu.archiveRoot` 配置。

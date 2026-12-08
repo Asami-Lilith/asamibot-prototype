@@ -80,7 +80,7 @@ dsh-qq/
 │   ├── kaomoji/              # 精选颜文字（qq_kaomoji 工具）
 │   │   ├── index.js          # 分组随机、数据校验
 │   │   └── data.json         # 9 组，FontVibe 精选子集
-│   ├── aigengtu/             # 本地表情包归档（qq_aigengtu 工具）
+│   ├── aigengtu/             # 本地表情包归档（qq_sticker 的 archive 源）
 │   │   └── index.js          # 按文案语气检索、按 id 取图
 │   ├── search-provider.js    # DSH web.search 适配
 ├── test/                     # 与 src 分组对应的 node:test
@@ -244,11 +244,16 @@ qq_kaomoji({ group: "shy", count: 3, exclude: ["(*/ω＼*)"] })
 的 `disabled` 数组。数据是 FontVibe 的精选子集（CC BY 4.0），只保留 QQ 里显示稳定的脸，
 来源和改动见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
-## 表情包工具（AIGenGTu）
+## 表情包工具（archive + 群友图库）
 
-`qq_aigengtu` 读取本地 aigengtu 归档（`aigengtu_deepseek_archive`），只按**文案语气**检索；
-图片情感分类不参与筛选。默认返回 10 条候选文案；传 `withPaths: true` 会同时把候选图复制到
-工作区缓存，模型挑一张 `read_image` 看一眼，确认合适再用 `qq_send_image` 发出去。
+`qq_sticker` 统一了两个来源：
+
+- `source: "archive"`（默认）：读取本地 aigengtu 归档，只按**文案语气**检索，适合莉莉丝自己的
+  日常和情绪反应；默认返回 10 条候选文案，传 `withPaths: true` 会同时把候选图复制到工作区缓存。
+- `source: "group"`：检索群友实际复用过的表情包，适合群友开串、复读、有人刚发了相似表情包，
+  或出现 déjà vu 时复刻群友挑的那张；可传 `query` 关键词，不传就取最常用的。
+
+两种来源都只返回工作区路径，模型挑一张 `read_image` 看一眼，确认合适再用 `qq_send_image` 发出去。
 
 | tone | 场景 |
 |---|---|
@@ -262,15 +267,19 @@ qq_kaomoji({ group: "shy", count: 3, exclude: ["(*/ω＼*)"] })
 | `meaningless` | 无意义占位 |
 
 ```text
-qq_aigengtu({ tone: "self_deprecating", count: 12, withPaths: true })
-→ { mode: "search", candidates: [{ id, caption, typeLabel, tones, path }, ...] }
+qq_sticker({ source: "archive", tone: "self_deprecating", count: 12, withPaths: true })
+→ { mode: "archive-search", candidates: [{ id, caption, typeLabel, tones, path }, ...] }
 
-qq_aigengtu({ id: "002" })
-→ { mode: "item", caption, path: "<workspace>/tmp/images/....webp" }
+qq_sticker({ source: "archive", id: "002" })
+→ { mode: "archive-item", caption, path: "<workspace>/tmp/images/....png" }
+
+qq_sticker({ source: "group", query: "笑死" })
+→ { mode: "group-search", stickers: [{ path, count, labels }, ...] }
 ```
 
 归档约 3GB，**不随仓库分发**；默认找仓库同级的 `aigengtu_deepseek_archive`，也可以用
-`aigengtu.archiveRoot` 或 `DSH_QQ_AIGENGTU_ARCHIVE` 指定。归档不存在时 `qq_aigengtu` 不注册。
+`aigengtu.archiveRoot` 或 `DSH_QQ_AIGENGTU_ARCHIVE` 指定。归档不存在时 `qq_sticker` 的 archive
+源不可用，group 源仍可单独工作。
 
 ## 人设 skill
 

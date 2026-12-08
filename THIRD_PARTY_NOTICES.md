@@ -18,7 +18,7 @@ The attribution above is also repeated in the project README and in `src/kaomoji
 
 ## AIGenGTu meme archive
 
-`qq_aigengtu` reads a local copy of `aigengtu_deepseek_archive`, which was built from the public
+The `qq_sticker` archive source reads a local copy of `aigengtu_deepseek_archive`, which was built from the public
 index and images at <https://aigengtu.com> (GengJing / 梗鲸), DeepSeek娘 category. The archive
 (about 3 GB) is **not** distributed with this repository; only the reader code is included.
 Images and captions belong to their original authors and the site. Keep the source attribution,

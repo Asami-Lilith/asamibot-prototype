@@ -92,7 +92,7 @@ test('get returns one exact image path and rejects unknown ids', () => {
   assert.throws(() => archive.get('999'), /unknown aigengtu id/)
 })
 
-test('qq_aigengtu searches captions and materializes an exact image', async () => {
+test('qq_sticker searches archive captions and materializes an exact image', async () => {
   const root = fixture()
   const cacheDir = join(root, 'cache')
   mkdirSync(cacheDir, { recursive: true })
@@ -107,6 +107,9 @@ test('qq_aigengtu searches captions and materializes an exact image', async () =
   const runtime = {
     workspaceRoot: root,
     listChats: () => [],
+    stickersFor: () => ({
+      search: () => [{ path: '/tmp/group-sticker.webp', hash: 'abc123', count: 3, labels: ['笑死'], lastSeenAt: '2026-12-08T00:00:00Z' }],
+    }),
     imageCache: () => ({
       put({ data, ext }) {
         const path = join(cacheDir, `meme-${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`)
@@ -121,10 +124,10 @@ test('qq_aigengtu searches captions and materializes an exact image', async () =
     aigengtu: { enabled: true, archiveRoot: root },
   })
 
-  const tool = registered.find(item => item.name === 'qq_aigengtu')
+  const tool = registered.find(item => item.name === 'qq_sticker')
   assert.ok(tool)
   const search = await tool.execute({ tone: 'cute', count: 2 })
-  assert.equal(search.mode, 'search')
+  assert.equal(search.mode, 'archive-search')
   assert.equal(search.candidates.length, 2)
   assert.ok(search.candidates[0].tones.includes('可爱撒娇'))
 
@@ -132,7 +135,7 @@ test('qq_aigengtu searches captions and materializes an exact image', async () =
   assert.ok(withPaths.candidates.every(candidate => candidate.path && existsSync(candidate.path)))
 
   const item = await tool.execute({ id: '001' })
-  assert.equal(item.mode, 'item')
+  assert.equal(item.mode, 'archive-item')
   assert.equal(item.caption, '可爱地歪头')
   assert.equal(existsSync(item.path), true)
   assert.match(tool.output.render({}, item)[0].text, /read_image/)
@@ -141,4 +144,9 @@ test('qq_aigengtu searches captions and materializes an exact image', async () =
   const pngItem = await tool.execute({ id: '002' })
   assert.equal(existsSync(pngItem.path), true)
   assert.match(pngItem.path, /\.png$/)
+
+  const group = await tool.execute({ source: 'group', query: '笑', limit: 2 })
+  assert.equal(group.mode, 'group-search')
+  assert.equal(group.stickers[0].hash, 'abc123')
+  assert.match(tool.output.render({}, group)[0].text, /群友表情包/)
 })

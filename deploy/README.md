@@ -88,7 +88,7 @@ QQ_BOT_SECRET=...
 
 ## 表情包归档（可选）
 
-`qq_aigengtu` 需要服务器上有一份本地 aigengtu 归档，默认路径是 checkout 同级的
+`qq_sticker` 的 archive 源需要服务器上有一份本地 aigengtu 归档，默认路径是 checkout 同级的
 `aigengtu_deepseek_archive`（可用 `aigengtu.archiveRoot` 或 `DSH_QQ_AIGENGTU_ARCHIVE` 改）。
 只需要同步 `archive/data.json` 和 `archive/images/original/` 里被工具索引的 meme 图；
 完整归档约 3.2GB，筛过文案分类、安全词和表情包适用性后约 1.5GB / 1563 张，足够检索。
