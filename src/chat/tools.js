@@ -73,6 +73,7 @@ const DRAGON_DESCRIPTION = [
 
 const STICKER_DESCRIPTION = [
   'Unified sticker tool with two sources. It does not send anything; read the chosen image before qq_send_image.',
+  'For short replies, default to one sticker; do not wait to be asked or for a perfect moment.',
   'source="archive" (default): search the local aigengtu meme archive by caption tone for your own daily/emotional reactions.',
   'source="group": search stickers this group has actually reused; use it when the group is joking or derailing ("开串"),',
   'when someone just used a similar sticker and echoing it fits (déjà vu), or when mirroring the group\'s own meme language.',
