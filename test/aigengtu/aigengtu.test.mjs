@@ -13,6 +13,7 @@ test.after(() => {
 })
 
 const WEBP = Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA', 'base64')
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
 
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'dsh-qq-aigengtu-'))
@@ -46,7 +47,7 @@ function fixture() {
   ]
   writeFileSync(join(root, 'archive', 'data.json'), JSON.stringify(rows))
   for (const id of ['001', '002', '003', '004', '005', '006', '008']) {
-    writeFileSync(join(root, 'archive', 'images', 'original', `${id}.webp`), WEBP)
+    writeFileSync(join(root, 'archive', 'images', 'original', `${id}.webp`), id === '002' ? PNG : WEBP)
   }
   return root
 }
@@ -135,4 +136,9 @@ test('qq_aigengtu searches captions and materializes an exact image', async () =
   assert.equal(item.caption, '可爱地歪头')
   assert.equal(existsSync(item.path), true)
   assert.match(tool.output.render({}, item)[0].text, /read_image/)
+
+  // The archive names every file .webp, but this one is actually PNG bytes.
+  const pngItem = await tool.execute({ id: '002' })
+  assert.equal(existsSync(pngItem.path), true)
+  assert.match(pngItem.path, /\.png$/)
 })
