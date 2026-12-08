@@ -127,6 +127,9 @@ test('qq_aigengtu searches captions and materializes an exact image', async () =
   assert.equal(search.candidates.length, 2)
   assert.ok(search.candidates[0].tones.includes('可爱撒娇'))
 
+  const withPaths = await tool.execute({ tone: 'cute', count: 2, withPaths: true })
+  assert.ok(withPaths.candidates.every(candidate => candidate.path && existsSync(candidate.path)))
+
   const item = await tool.execute({ id: '001' })
   assert.equal(item.mode, 'item')
   assert.equal(item.caption, '可爱地歪头')

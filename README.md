@@ -247,8 +247,8 @@ qq_kaomoji({ group: "shy", count: 3, exclude: ["(*/ω＼*)"] })
 ## 表情包工具（AIGenGTu）
 
 `qq_aigengtu` 读取本地 aigengtu 归档（`aigengtu_deepseek_archive`），只按**文案语气**检索；
-图片情感分类不参与筛选。默认返回 10 条候选文案，模型选一个 `id` 后再把对应 webp 复制到
-工作区缓存，`read_image` 看一眼，确认合适再用 `qq_send_image` 发出去。
+图片情感分类不参与筛选。默认返回 10 条候选文案；传 `withPaths: true` 会同时把候选图复制到
+工作区缓存，模型挑一张 `read_image` 看一眼，确认合适再用 `qq_send_image` 发出去。
 
 | tone | 场景 |
 |---|---|
@@ -262,8 +262,8 @@ qq_kaomoji({ group: "shy", count: 3, exclude: ["(*/ω＼*)"] })
 | `meaningless` | 无意义占位 |
 
 ```text
-qq_aigengtu({ tone: "self_deprecating", count: 12 })
-→ { mode: "search", candidates: [{ id, caption, typeLabel, tones }, ...] }
+qq_aigengtu({ tone: "self_deprecating", count: 12, withPaths: true })
+→ { mode: "search", candidates: [{ id, caption, typeLabel, tones, path }, ...] }
 
 qq_aigengtu({ id: "002" })
 → { mode: "item", caption, path: "<workspace>/tmp/images/....webp" }

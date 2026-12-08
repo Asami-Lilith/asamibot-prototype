@@ -97,10 +97,11 @@ const AIGENGTU_DESCRIPTION = [
   'Search the local aigengtu (GengJing / DeepSeek-chan) meme archive by caption tone.',
   'This does not send anything. Call it to get random captions, pick one id, then call it again',
   'with that id to copy the exact webp into the workspace; read the image before qq_send_image.',
-  'Prefer this when a short reply could be a meme instead of text, especially at an emotional beat.',
+  'Prefer this over plain text for short reactions, especially at an emotional beat; do not wait to be asked.',
   'Tones: cute, sarcastic, self_deprecating, healing, aggressive, chuuni_abstract, formal, meaningless.',
   'Optional type: meme_caption, character_line, wordplay, rant. count defaults to 10 (max 20);',
-  'pass exclude with ids already shown. The archive is searched by caption labels; image labels are ignored.',
+  'pass exclude with ids already shown. Set withPaths=true to materialize the candidates and skip the',
+  'second lookup. The archive is searched by caption labels; image labels are ignored.',
 ].join(' ')
 
 const LIST_DESCRIPTION = 'List QQ chats the dsh-qq channel knows about, with bot id, kind, openid, title and last activity.'
@@ -380,6 +381,10 @@ const aigengtuParameters = {
       type: 'string',
       description: 'Exact image id. When set, skip the caption search and return the materialized image path.',
     },
+    withPaths: {
+      type: 'boolean',
+      description: 'Materialize every returned caption and include its workspace path, saving a second lookup.',
+    },
   },
   additionalProperties: false,
 }
@@ -405,6 +410,7 @@ const aigengtuOutput = {
             quote: { type: 'number' },
             width: { type: 'integer' },
             height: { type: 'integer' },
+            path: { type: 'string' },
           },
           required: ['id', 'caption'],
           additionalProperties: false,
@@ -434,11 +440,16 @@ const aigengtuOutput = {
     if (!value.candidates?.length) {
       return [{ type: 'text', text: `${value.label || value.tone}：没有匹配的文案，换一个 tone 或去掉 type。` }]
     }
-    const lines = value.candidates.map(item =>
-      `[${item.id}] ${item.caption}（${item.typeLabel || item.type}；${(item.tones || []).join(' / ')}）`)
+    const lines = value.candidates.map(item => {
+      const head = `[${item.id}] ${item.caption}（${item.typeLabel || item.type}；${(item.tones || []).join(' / ')}）`
+      return item.path ? `${head}\n    图片：${item.path}` : head
+    })
+    const hint = value.candidates.some(item => item.path)
+      ? '挑一条，先用 read_image 看一眼，再 qq_send_image(path=...)。'
+      : '选一个 id，再调 qq_aigengtu({ id }) 拿图片；发前先 read_image。'
     return [{
       type: 'text',
-      text: `${value.label}（${value.tone}）候选：共 ${value.total} 条\n${lines.join('\n')}\n选一个 id，再调 qq_aigengtu({ id }) 拿图片；发前先 read_image。`,
+      text: `${value.label}（${value.tone}）候选：共 ${value.total} 条\n${lines.join('\n')}\n${hint}`,
     }]
   },
 }
@@ -458,6 +469,22 @@ export function registerTools(ctx, runtime, logger, config) {
     logger.warn(`[dsh-qq] aigengtu archive not found at ${aigengtu.root}; qq_aigengtu disabled`)
   }
   const materialized = new Map()
+
+  const materializeAigengtu = (item, botId) => {
+    const key = `${botId || 'default'}:${item.id}`
+    let path = materialized.get(key)
+    if (path && existsSync(path)) return path
+    const data = readFileSync(item.imagePath)
+    const stored = runtime.imageCache(botId).put({
+      data,
+      ext: 'webp',
+      url: item.source,
+      pageUrl: 'https://aigengtu.com/',
+    })
+    path = stored.path
+    materialized.set(key, path)
+    return path
+  }
 
   const sendTool = {
     name: 'qq_send_message',
@@ -1389,23 +1416,11 @@ const profileSchema = {
     parameters: aigengtuParameters,
     output: aigengtuOutput,
     async execute(args, exec) {
+      const cwdBot = botIdFromWorkspace(sessionCwd(exec?.agent?.session), runtime.workspaceRoot)
+      const botId = args.botId || cwdBot
       if (args.id) {
         const item = aigengtu.get(args.id)
-        const cwdBot = botIdFromWorkspace(sessionCwd(exec?.agent?.session), runtime.workspaceRoot)
-        const botId = args.botId || cwdBot
-        const key = `${botId || 'default'}:${item.id}`
-        let path = materialized.get(key)
-        if (!path || !existsSync(path)) {
-          const data = readFileSync(item.imagePath)
-          const stored = runtime.imageCache(botId).put({
-            data,
-            ext: 'webp',
-            url: item.source,
-            pageUrl: 'https://aigengtu.com/',
-          })
-          path = stored.path
-          materialized.set(key, path)
-        }
+        const path = materializeAigengtu(item, botId)
         return {
           mode: 'item',
           id: item.id,
@@ -1427,12 +1442,22 @@ const profileSchema = {
         type: args.type,
         exclude: args.exclude,
       })
+      const candidates = result.candidates.map(item => ({ ...item, tones: item.tones.map(tone => tone.label) }))
+      if (args.withPaths) {
+        for (const candidate of candidates) {
+          try {
+            candidate.path = materializeAigengtu(aigengtu.get(candidate.id), botId)
+          } catch {
+            // A missing image should not lose the caption candidates.
+          }
+        }
+      }
       return {
         mode: 'search',
         tone: result.tone,
         label: result.label,
         total: result.total,
-        candidates: result.candidates.map(item => ({ ...item, tones: item.tones.map(tone => tone.label) })),
+        candidates,
       }
     },
   }
