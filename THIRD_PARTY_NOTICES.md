@@ -16,6 +16,14 @@ The selection and annotations are distributed under the same CC BY 4.0 terms.
 The attribution above is also repeated in the project README and in `src/kaomoji/data.json`
 (`source.attribution`), so it stays visible when the data file is copied on its own.
 
+## AIGenGTu meme archive
+
+`qq_aigengtu` reads a local copy of `aigengtu_deepseek_archive`, which was built from the public
+index and images at <https://aigengtu.com> (GengJing / 梗鲸), DeepSeek娘 category. The archive
+(about 3 GB) is **not** distributed with this repository; only the reader code is included.
+Images and captions belong to their original authors and the site. Keep the source attribution,
+and use the takedown page (<https://aigengtu.com/takedown>) for removal requests.
+
 ## Bangumi data
 
 The optional Bangumi tools read a local SQLite database built from the public

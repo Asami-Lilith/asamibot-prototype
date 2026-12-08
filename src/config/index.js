@@ -15,9 +15,11 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const APP_ID_KEYS = ['QQ_BOT_APP_ID', 'DSH_QQ_APP_ID', 'QQ_APP_ID']
+const DEFAULT_AIGENGTU_ROOT = resolve(fileURLToPath(new URL('../../', import.meta.url)), '..', 'aigengtu_deepseek_archive')
 const SECRET_KEYS = ['QQ_BOT_SECRET', 'DSH_QQ_APP_SECRET', 'QQ_APP_SECRET']
 
 function firstEnv(env, keys) {
@@ -99,6 +101,9 @@ export function normalizeConfig(fileConfig, env = process.env, { path = defaultC
   if (env?.DSH_QQ_MODEL) config.agent.model = env.DSH_QQ_MODEL
 
   config.kaomoji = { enabled: true, ...(config.kaomoji || {}) }
+  config.aigengtu = { enabled: true, archiveRoot: DEFAULT_AIGENGTU_ROOT, ...(config.aigengtu || {}) }
+  if (!config.aigengtu.archiveRoot) config.aigengtu.archiveRoot = DEFAULT_AIGENGTU_ROOT
+  if (env?.DSH_QQ_AIGENGTU_ARCHIVE) config.aigengtu.archiveRoot = env.DSH_QQ_AIGENGTU_ARCHIVE
 
   const fromEnv = botFromEnv(env)
   let bots = Array.isArray(config.bots) ? config.bots : []

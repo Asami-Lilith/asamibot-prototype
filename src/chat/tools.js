@@ -6,12 +6,13 @@
  * @module dsh-qq/tools
  */
 
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import { Bangumi, BangumiNsfwError, BangumiOfflineError } from '../bangumi/index.js'
 import { botIdFromWorkspace, isDragonWorkspace, renderDragon, sessionCwd } from '../media/dragon.js'
 import { KAOMOJI_GROUP_IDS, pickKaomoji } from '../kaomoji/index.js'
+import { AIGENGTU_TONES, AIGENGTU_TYPES, AigengtuArchive } from '../aigengtu/index.js'
 import { searchHistory } from './history.js'
 import { collectCandidates, downloadCandidates } from '../media/image-pipeline.js'
 import { assertToolEnabled } from './workspace-tools.js'
@@ -90,6 +91,16 @@ const KAOMOJI_DESCRIPTION = [
   'Groups: shy (flustered/embarrassed), tsun (denying/tsundere), angry (scolding),',
   'sulk (exasperated/teasing), happy (pleased/praised), sad (hurt), panic (shocked),',
   'soft (gentle/relieved), smug (proud). Pass exclude with faces already used in the conversation.',
+].join(' ')
+
+const AIGENGTU_DESCRIPTION = [
+  'Search the local aigengtu (GengJing / DeepSeek-chan) meme archive by caption tone.',
+  'This does not send anything. Call it to get random captions, pick one id, then call it again',
+  'with that id to copy the exact webp into the workspace; read the image before qq_send_image.',
+  'Prefer this when a short reply could be a meme instead of text, especially at an emotional beat.',
+  'Tones: cute, sarcastic, self_deprecating, healing, aggressive, chuuni_abstract, formal, meaningless.',
+  'Optional type: meme_caption, character_line, wordplay, rant. count defaults to 10 (max 20);',
+  'pass exclude with ids already shown. The archive is searched by caption labels; image labels are ignored.',
 ].join(' ')
 
 const LIST_DESCRIPTION = 'List QQ chats the dsh-qq channel knows about, with bot id, kind, openid, title and last activity.'
@@ -340,6 +351,98 @@ const kaomojiOutput = {
   },
 }
 
+const aigengtuParameters = {
+  type: 'object',
+  properties: {
+    botId: { type: 'string', description: 'Configured bot id; omit for the current workspace bot.' },
+    tone: {
+      type: 'string',
+      enum: [...Object.keys(AIGENGTU_TONES)],
+      description: 'Caption tone: cute, sarcastic, self_deprecating, healing, aggressive, chuuni_abstract, formal or meaningless.',
+    },
+    count: {
+      type: 'integer',
+      minimum: 1,
+      maximum: 20,
+      description: 'Number of random captions to return. Default 10.',
+    },
+    type: {
+      type: 'string',
+      enum: [...Object.keys(AIGENGTU_TYPES)],
+      description: 'Optional caption type: meme_caption, character_line, wordplay or rant.',
+    },
+    exclude: {
+      type: 'array',
+      items: { type: 'string' },
+      description: 'Image ids already shown; omit them from the captions.',
+    },
+    id: {
+      type: 'string',
+      description: 'Exact image id. When set, skip the caption search and return the materialized image path.',
+    },
+  },
+  additionalProperties: false,
+}
+
+const aigengtuOutput = {
+  schema: {
+    type: 'object',
+    properties: {
+      mode: { type: 'string', enum: ['search', 'item'] },
+      tone: { type: 'string' },
+      label: { type: 'string' },
+      total: { type: 'integer' },
+      candidates: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            caption: { type: 'string' },
+            type: { type: 'string' },
+            typeLabel: { type: 'string' },
+            tones: { type: 'array', items: { type: 'string' } },
+            quote: { type: 'number' },
+            width: { type: 'integer' },
+            height: { type: 'integer' },
+          },
+          required: ['id', 'caption'],
+          additionalProperties: false,
+        },
+      },
+      id: { type: 'string' },
+      caption: { type: 'string' },
+      story: { type: 'string' },
+      typeLabel: { type: 'string' },
+      tones: { type: 'array', items: { type: 'string' } },
+      quote: { type: 'number' },
+      width: { type: 'integer' },
+      height: { type: 'integer' },
+      path: { type: 'string' },
+      source: { type: 'string' },
+    },
+    required: ['mode'],
+    additionalProperties: false,
+  },
+  render(_args, value) {
+    if (value.mode === 'item') {
+      return [{
+        type: 'text',
+        text: `[${value.id}] ${value.caption}\n${value.typeLabel || ''}；${(value.tones || []).join(' / ')}\n图片：${value.path}\n先用 read_image 看一眼，确认合适再 qq_send_image(path=...)。`,
+      }]
+    }
+    if (!value.candidates?.length) {
+      return [{ type: 'text', text: `${value.label || value.tone}：没有匹配的文案，换一个 tone 或去掉 type。` }]
+    }
+    const lines = value.candidates.map(item =>
+      `[${item.id}] ${item.caption}（${item.typeLabel || item.type}；${(item.tones || []).join(' / ')}）`)
+    return [{
+      type: 'text',
+      text: `${value.label}（${value.tone}）候选：共 ${value.total} 条\n${lines.join('\n')}\n选一个 id，再调 qq_aigengtu({ id }) 拿图片；发前先 read_image。`,
+    }]
+  },
+}
+
 /** Register the QQ tools on the Host tool registry. */
 export function registerTools(ctx, runtime, logger, config) {
   const tools = ctx.get('tools')
@@ -347,6 +450,14 @@ export function registerTools(ctx, runtime, logger, config) {
     logger.warn('[dsh-qq] ctx.tools is unavailable; QQ tools not registered')
     return
   }
+
+  const aigengtu = config?.aigengtu && config.aigengtu.enabled !== false
+    ? new AigengtuArchive({ root: config.aigengtu.archiveRoot })
+    : null
+  if (aigengtu && !aigengtu.available) {
+    logger.warn(`[dsh-qq] aigengtu archive not found at ${aigengtu.root}; qq_aigengtu disabled`)
+  }
+  const materialized = new Map()
 
   const sendTool = {
     name: 'qq_send_message',
@@ -1272,8 +1383,63 @@ const profileSchema = {
     },
   }
 
+  const aigengtuTool = {
+    name: 'qq_aigengtu',
+    description: AIGENGTU_DESCRIPTION,
+    parameters: aigengtuParameters,
+    output: aigengtuOutput,
+    async execute(args, exec) {
+      if (args.id) {
+        const item = aigengtu.get(args.id)
+        const cwdBot = botIdFromWorkspace(sessionCwd(exec?.agent?.session), runtime.workspaceRoot)
+        const botId = args.botId || cwdBot
+        const key = `${botId || 'default'}:${item.id}`
+        let path = materialized.get(key)
+        if (!path || !existsSync(path)) {
+          const data = readFileSync(item.imagePath)
+          const stored = runtime.imageCache(botId).put({
+            data,
+            ext: 'webp',
+            url: item.source,
+            pageUrl: 'https://aigengtu.com/',
+          })
+          path = stored.path
+          materialized.set(key, path)
+        }
+        return {
+          mode: 'item',
+          id: item.id,
+          caption: item.caption,
+          story: item.story,
+          typeLabel: item.typeLabel,
+          tones: item.tones.map(tone => tone.label),
+          quote: item.quote,
+          width: item.width,
+          height: item.height,
+          path,
+          source: item.source,
+        }
+      }
+      if (!args.tone) throw new Error('qq_aigengtu 需要 tone，或传 id 获取某张图')
+      const result = aigengtu.search({
+        tone: args.tone,
+        count: args.count ?? 10,
+        type: args.type,
+        exclude: args.exclude,
+      })
+      return {
+        mode: 'search',
+        tone: result.tone,
+        label: result.label,
+        total: result.total,
+        candidates: result.candidates.map(item => ({ ...item, tones: item.tones.map(tone => tone.label) })),
+      }
+    },
+  }
+
   const registered = [sendTool, listTool, searchTool, voiceTool, imageTool, imageLinkTool, cardTool, findTool, stickerTool, syncTool]
   if (config?.kaomoji?.enabled !== false) registered.splice(registered.length - 1, 0, kaomojiTool)
+  if (aigengtu?.available) registered.splice(registered.length - 1, 0, aigengtuTool)
   if (config?.bangumi?.enabled) registered.splice(registered.length - 1, 0, bangumiRandomTool, bangumiSearchTool, bangumiSubjectTool, bangumiCharacterTool)
   if (config?.dragon?.enabled) registered.splice(registered.length - 1, 0, dragonTool)
 

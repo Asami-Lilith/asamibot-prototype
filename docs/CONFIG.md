@@ -33,6 +33,7 @@ $DSH_HOME/qq/state/                  # chats.json、命令面板等状态
 | `DSH_QQ_WORKSPACE_ROOT` | `$DSH_HOME/qq/workspaces` | 工作区根目录 |
 | `DSH_QQ_STATE_DIR` | `$DSH_HOME/qq/state` | 状态目录 |
 | `DSH_QQ_PROVIDER` / `DSH_QQ_MODEL` | 空 | 覆盖 agent 模型路由；空表示用 DSH 默认 |
+| `DSH_QQ_AIGENGTU_ARCHIVE` | 仓库同级的 `aigengtu_deepseek_archive` | 表情包归档根目录（含 `archive/data.json`） |
 | `DSH_QQ_DEBUG` | 未设置 | 设置后输出 debug 日志 |
 
 优先级：**进程环境 > `$DSH_HOME/.env` > JSON 配置 > 内置默认**。
@@ -95,6 +96,8 @@ DSH_QQ_MODEL=deepseek-v4.1-flash
 - **Bangumi**：`bangumi.enabled: true` + 预先构建的 `bangumi.db`；工具和 `#角色` 只在开启时注册。
 - **颜文字**：`kaomoji.enabled: true`（默认开）时注册 `qq_kaomoji`；只把 9 个情绪组告诉模型，
   候选按组随机返回，工具不发送消息。单个工作区也可用 `tools.json` 单独关闭。
+- **表情包归档**：`aigengtu.archiveRoot` 指向 aigengtu 归档根目录（含 `archive/data.json`），
+  默认找仓库同级的 `aigengtu_deepseek_archive`；归档不存在时 `qq_aigengtu` 不注册。
 - **龙图**：`dragon.enabled: true` + Python 环境；`dragon.botId` 指定唯一允许的工作区。
 - **ambient**：`ambient.enabled: true` 后才对没 @ 的群消息做批处理判断。
 
