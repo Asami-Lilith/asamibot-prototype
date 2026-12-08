@@ -97,7 +97,7 @@ DSH_QQ_MODEL=deepseek-v4.1-flash
 - **颜文字**：`kaomoji.enabled: true`（默认开）时注册 `qq_kaomoji`；只把 9 个情绪组告诉模型，
   候选按组随机返回，工具不发送消息。单个工作区也可用 `tools.json` 单独关闭。
 - **表情包归档**：`aigengtu.archiveRoot` 指向 aigengtu 归档根目录（含 `archive/data.json`），
-  默认找仓库同级的 `aigengtu_deepseek_archive`；归档不存在时 `qq_aigengtu` 不注册。
+  默认找仓库同级的 `aigengtu_deepseek_archive`；归档不存在时 `qq_sticker` 的 archive 源不可用，group 源仍可用。
 - **龙图**：`dragon.enabled: true` + Python 环境；`dragon.botId` 指定唯一允许的工作区。
 - **ambient**：`ambient.enabled: true` 后才对没 @ 的群消息做批处理判断。
 
