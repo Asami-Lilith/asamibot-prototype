@@ -80,6 +80,8 @@ dsh-qq/
 │   ├── kaomoji/              # 精选颜文字（qq_kaomoji 工具）
 │   │   ├── index.js          # 分组随机、数据校验
 │   │   └── data.json         # 9 组，FontVibe 精选子集
+│   ├── aigengtu/             # 本地表情包归档（qq_aigengtu 工具）
+│   │   └── index.js          # 按文案语气检索、按 id 取图
 │   ├── search-provider.js    # DSH web.search 适配
 ├── test/                     # 与 src 分组对应的 node:test
 ├── scripts/                  # 一次性/运维脚本（Bangumi 导入、工作区初始化、会话调试）
@@ -242,6 +244,34 @@ qq_kaomoji({ group: "shy", count: 3, exclude: ["(*/ω＼*)"] })
 的 `disabled` 数组。数据是 FontVibe 的精选子集（CC BY 4.0），只保留 QQ 里显示稳定的脸，
 来源和改动见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
+## 表情包工具（AIGenGTu）
+
+`qq_aigengtu` 读取本地 aigengtu 归档（`aigengtu_deepseek_archive`），只按**文案语气**检索；
+图片情感分类不参与筛选。默认返回 10 条候选文案，模型选一个 `id` 后再把对应 webp 复制到
+工作区缓存，`read_image` 看一眼，确认合适再用 `qq_send_image` 发出去。
+
+| tone | 场景 |
+|---|---|
+| `cute` | 可爱撒娇 |
+| `sarcastic` | 阴阳怪气 |
+| `self_deprecating` | 自嘲破防 |
+| `healing` | 治愈安慰 |
+| `aggressive` | 攻击怼人（慎用） |
+| `chuuni_abstract` | 中二抽象 |
+| `formal` | 正经说明 |
+| `meaningless` | 无意义占位 |
+
+```text
+qq_aigengtu({ tone: "self_deprecating", count: 12 })
+→ { mode: "search", candidates: [{ id, caption, typeLabel, tones }, ...] }
+
+qq_aigengtu({ id: "002" })
+→ { mode: "item", caption, path: "<workspace>/tmp/images/....webp" }
+```
+
+归档约 3GB，**不随仓库分发**；默认找仓库同级的 `aigengtu_deepseek_archive`，也可以用
+`aigengtu.archiveRoot` 或 `DSH_QQ_AIGENGTU_ARCHIVE` 指定。归档不存在时 `qq_aigengtu` 不注册。
+
 ## 人设 skill
 
 人设放在 bot 工作区的 skill 目录：
@@ -303,6 +333,9 @@ DSH_QQ_SERVER=user@host DSH_QQ_TARGET=/path/to/dsh-qq npm run deploy
 - **颜文字**：`src/kaomoji/data.json` 是 [FontVibe Kaomoji Dataset](https://github.com/Funovate/fontvibe-kaomoji)
   的精选子集，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 使用；本仓库做了删减、
   重新分组和标注。完整署名与改动说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- **表情包**：本地 `aigengtu_deepseek_archive` 来自 <https://aigengtu.com>（梗鲸）的 DeepSeek娘
+  公开索引与图片，图片版权归原作者与站点所有；仓库只包含检索代码，不包含 3GB 归档。
+  下架入口：<https://aigengtu.com/takedown>。
 - **Bangumi**：工具读取的 SQLite 由 [bangumi/Archive](https://github.com/bangumi/Archive) 的公开
   Wiki 数据导出在本地构建；Archive、dump 和数据库都不进入本仓库。展示时保留「Bangumi 番组计划」出处。
 - **QQ 官方 API 文档**：`skills/qq-api-v2/` 是本地离线副本，已在 `.gitignore` 中排除，不随仓库分发。

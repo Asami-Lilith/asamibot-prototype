@@ -27,6 +27,8 @@ test('builds a usable config from env alone', () => {
   assert.equal(config.workspaceRoot, '/tmp/dsh-home/qq/workspaces')
   assert.equal(config.stateDir, '/tmp/dsh-home/qq/state')
   assert.equal(config.kaomoji.enabled, true)
+  assert.equal(config.aigengtu.enabled, true)
+  assert.match(config.aigengtu.archiveRoot, /aigengtu_deepseek_archive$/)
   assert.equal(config.bots.length, 1)
   assert.deepEqual(
     { id: config.bots[0].id, appId: config.bots[0].appId, secret: config.bots[0].secret },
@@ -42,8 +44,10 @@ test('env controls bot identity and mode', () => {
     QQ_BOT_ID: 'my-bot',
     QQ_BOT_NAME: '我的机器人',
     DSH_QQ_MODE: 'echo',
+    DSH_QQ_AIGENGTU_ARCHIVE: '/tmp/memes',
   })
   assert.equal(config.mode, 'echo')
+  assert.equal(config.aigengtu.archiveRoot, '/tmp/memes')
   assert.equal(config.bots[0].id, 'my-bot')
   assert.equal(config.bots[0].name, '我的机器人')
 })

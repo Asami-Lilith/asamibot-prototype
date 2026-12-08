@@ -21,3 +21,7 @@ coverage/
 
 # Local-only Tencent QQ Bot OpenAPI snapshot (copyright belongs to Tencent).
 skills/qq-api-v2/
+
+# Never commit the meme archive or its subsets: third-party images/captions.
+/aigengtu_deepseek_archive/
+/aigengtu_meme_subset/

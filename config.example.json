@@ -63,6 +63,10 @@
   "kaomoji": {
     "enabled": true
   },
+  "aigengtu": {
+    "enabled": true,
+    "archiveRoot": "/path/to/aigengtu_deepseek_archive"
+  },
   "tts": {
     "enabled": false,
     "mode": "clone",
