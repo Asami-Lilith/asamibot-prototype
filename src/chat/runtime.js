@@ -13,6 +13,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSyn
 import { EventEmitter } from 'node:events'
 
 import { readRecords } from './history.js'
+import { canonicalBotId as canonicalizeBotId } from './bot-id.js'
 import { ImageCache } from '../media/image-cache.js'
 import { StickerLibrary } from '../media/stickers.js'
 import { downloadImage, probeImageSize } from '../media/image-fetch.js'
@@ -219,6 +220,14 @@ export class QQRuntime extends EventEmitter {
   /** Whether one configured bot is currently connected. */
   hasBot(botId) {
     return this.#bots.has(String(botId ?? ''))
+  }
+
+  /**
+   * Configured spelling of one bot id. Windows reports workspace paths
+   * case-insensitively, so path-derived ids are folded back onto config here.
+   */
+  canonicalBotId(botId) {
+    return canonicalizeBotId(botId, [...this.#botConfigs.keys(), ...this.#bots.keys()])
   }
 
   /** Lazily created on-disk cache for images the bot fetches itself. */
