@@ -12,6 +12,8 @@ test('handles Windows drive paths and rejects other drives', { skip: process.pla
   assert.equal(isDragonWorkspace(cwd, scope), true)
   assert.equal(botIdFromWorkspace('D:\\bots\\gm', scope.workspaceRoot), undefined)
   assert.equal(isDragonWorkspace('D:\\bots\\gm', scope), false)
+  assert.equal(botIdFromWorkspace('c:\\bots\\GM\\groups\\123', scope.workspaceRoot), 'GM')
+  assert.equal(isDragonWorkspace('c:\\bots\\GM\\groups\\123', scope), true)
 })
 
 test('allows the configured workspace and its children', () => {

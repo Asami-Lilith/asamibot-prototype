@@ -16,6 +16,7 @@ import { AIGENGTU_TONES, AIGENGTU_TYPES, AigengtuArchive } from '../aigengtu/ind
 import { searchHistory } from './history.js'
 import { collectCandidates, downloadCandidates } from '../media/image-pipeline.js'
 import { imageInfo } from '../media/images.js'
+import { sameBotId } from './bot-id.js'
 import { assertToolEnabled } from './workspace-tools.js'
 
 const SEND_DESCRIPTION = [
@@ -506,6 +507,12 @@ export function registerTools(ctx, runtime, logger, config) {
   }
   const materialized = new Map()
 
+  /** Workspace-derived bot id, matched to the configured spelling. */
+  const workspaceBotId = exec => {
+    const cwdBot = botIdFromWorkspace(sessionCwd(exec?.agent?.session), runtime.workspaceRoot)
+    return cwdBot ? runtime.canonicalBotId(cwdBot) : undefined
+  }
+
   const materializeAigengtu = (item, botId) => {
     const key = `${botId || 'default'}:${item.id}`
     let path = materialized.get(key)
@@ -602,12 +609,13 @@ export function registerTools(ctx, runtime, logger, config) {
     async execute(args, exec) {
       // A bot may only speak through the workspace that owns it: the clone voice
       // and the design prompt must never cross over between bots.
-      const cwdBot = botIdFromWorkspace(sessionCwd(exec?.agent?.session), runtime.workspaceRoot)
+      const cwdBot = workspaceBotId(exec)
       if (!cwdBot) throw new Error('qq_send_voice 只能由 QQ 工作区内的会话调用')
-      const botId = args.botId ?? cwdBot
-      if (botId !== cwdBot) {
-        throw new Error(`qq_send_voice 只能发给当前工作区的 bot（${cwdBot}），不能用 ${botId} 发声`)
+      const requested = args.botId ?? cwdBot
+      if (!sameBotId(requested, cwdBot)) {
+        throw new Error(`qq_send_voice 只能发给当前工作区的 bot（${cwdBot}），不能用 ${requested} 发声`)
       }
+      const botId = cwdBot
       const mode = runtime.voiceMode(botId)
       if (args.sing && !runtime.canSing(botId)) {
         throw new Error(`当前 bot（${botId}）没有开启唱歌；只能用文字或普通语音`)
@@ -751,12 +759,13 @@ export function registerTools(ctx, runtime, logger, config) {
     async execute(args, exec) {
       if (!args.path && !args.url) throw new Error('qq_image_url 需要 path 或 url 之一')
       if (args.path && args.url) throw new Error('qq_image_url 只能二选一：path 或 url')
-      const cwdBot = botIdFromWorkspace(sessionCwd(exec?.agent?.session), runtime.workspaceRoot)
+      const cwdBot = workspaceBotId(exec)
       if (!cwdBot) throw new Error('qq_image_url 只能由 QQ 工作区内的会话调用')
-      const botId = args.botId ?? cwdBot
-      if (botId !== cwdBot) {
-        throw new Error(`qq_image_url 只能转存当前工作区 bot（${cwdBot}）的图片，不能用 ${botId}`)
+      const requested = args.botId ?? cwdBot
+      if (!sameBotId(requested, cwdBot)) {
+        throw new Error(`qq_image_url 只能转存当前工作区 bot（${cwdBot}）的图片，不能用 ${requested}`)
       }
+      const botId = cwdBot
       const uploaded = await runtime.uploadImageLink({ botId, path: args.path, url: args.url })
       return {
         ok: true,
@@ -1037,10 +1046,11 @@ const profileSchema = {
       },
     },
     async execute(args, exec) {
-      const cwdBot = botIdFromWorkspace(sessionCwd(exec?.agent?.session), runtime.workspaceRoot)
+      const cwdBot = workspaceBotId(exec)
       if (!cwdBot) throw new Error('qq_bangumi_random 只能由 QQ 工作区内的会话调用')
-      const botId = args.botId ?? cwdBot
-      if (botId !== cwdBot) throw new Error(`qq_bangumi_random 只能使用当前工作区的 bot（${cwdBot}）`)
+      const requested = args.botId ?? cwdBot
+      if (!sameBotId(requested, cwdBot)) throw new Error(`qq_bangumi_random 只能使用当前工作区的 bot（${cwdBot}）`)
+      const botId = cwdBot
       const client = bangumiFor(botId)
       let score
       const scoreMatch = /^\s*(>=|<=|==|>|<|=)?\s*(\d+(?:\.\d+)?)\s*$/.exec(String(args.score ?? ''))
@@ -1163,7 +1173,7 @@ const profileSchema = {
       },
     },
     async execute(args, exec) {
-      const cwdBot = botIdFromWorkspace(sessionCwd(exec?.agent?.session), runtime.workspaceRoot)
+      const cwdBot = workspaceBotId(exec)
       if (!cwdBot) throw new Error('qq_bangumi_character 只能由 QQ 工作区内的会话调用')
       const client = bangumiFor(cwdBot)
       const row = client.character(args.id)
@@ -1249,7 +1259,7 @@ const profileSchema = {
       },
     },
     async execute(args, exec) {
-      const cwdBot = botIdFromWorkspace(sessionCwd(exec?.agent?.session), runtime.workspaceRoot)
+      const cwdBot = workspaceBotId(exec)
       if (!cwdBot) throw new Error('qq_bangumi_search 只能由 QQ 工作区内的会话调用')
       const client = bangumiFor(cwdBot)
       const limit = Math.min(10, Math.max(1, Number(args.limit) || 5))
@@ -1352,7 +1362,7 @@ const profileSchema = {
       },
     },
     async execute(args, exec) {
-      const cwdBot = botIdFromWorkspace(sessionCwd(exec?.agent?.session), runtime.workspaceRoot)
+      const cwdBot = workspaceBotId(exec)
       if (!cwdBot) throw new Error('qq_bangumi_subject 只能由 QQ 工作区内的会话调用')
       const client = bangumiFor(cwdBot)
       const row = client.subject(args.id)
@@ -1404,8 +1414,8 @@ const profileSchema = {
     parameters: stickerParameters,
     output: stickerOutput,
     async execute(args, exec) {
-      const cwdBot = botIdFromWorkspace(sessionCwd(exec?.agent?.session), runtime.workspaceRoot)
-      const botId = args.botId || cwdBot
+      const cwdBot = workspaceBotId(exec)
+      const botId = runtime.canonicalBotId(args.botId || cwdBot)
       const source = args.source === 'group' ? 'group' : 'archive'
 
       if (source === 'group') {
@@ -1473,7 +1483,7 @@ const profileSchema = {
     const execute = tool.execute.bind(tool)
     tool.execute = async (args, exec) => {
       try {
-        const cwdBot = botIdFromWorkspace(sessionCwd(exec?.agent?.session), runtime.workspaceRoot)
+        const cwdBot = workspaceBotId(exec)
         if (cwdBot) assertToolEnabled({ workspaceRoot: runtime.workspaceRoot, botId: cwdBot, toolName: tool.name })
         return await execute(args, exec)
       } catch (error) {

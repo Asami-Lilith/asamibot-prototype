@@ -107,6 +107,7 @@ test('qq_sticker searches archive captions and materializes an exact image', asy
   const runtime = {
     workspaceRoot: root,
     listChats: () => [],
+    canonicalBotId: botId => botId,
     stickersFor: () => ({
       search: () => [{ path: '/tmp/group-sticker.webp', hash: 'abc123', count: 3, labels: ['笑死'], lastSeenAt: '2026-12-08T00:00:00Z' }],
     }),
