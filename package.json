@@ -41,7 +41,7 @@
     "logs": "node scripts/logs.mjs"
   },
   "engines": {
-    "node": ">=22.5"
+    "node": "^22.15.0 || >=24.0.0"
   },
   "license": "MIT",
   "repository": {
