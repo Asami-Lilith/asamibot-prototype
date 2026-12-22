@@ -17,7 +17,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { createZstdDecompress } from 'node:zlib'
 import { execFileSync } from 'node:child_process'
 
@@ -73,7 +73,7 @@ async function dumpSession(dir, { full }) {
   })
   const header = events[0]?.type === 'session' ? events[0] : undefined
   const request = events.find(event => event.type === 'request/header')
-  console.log(`\n=== ${dir.split('/').at(-1)} | ${header?.cwd || ''} | ${events.length} events`)
+  console.log(`\n=== ${basename(dir)} | ${header?.cwd || ''} | ${events.length} events`)
   if (request) console.log(`  route: ${request.data?.provider}/${request.data?.model}`)
 
   for (const event of events) {
