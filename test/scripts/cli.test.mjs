@@ -30,3 +30,24 @@ test('session dump prints only the session directory name', {
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stdout, /^=== session-123 \| example \| 1 events/m)
 })
+
+test('session dump decodes every concatenated frame', {
+  skip: !zlib.zstdCompressSync,
+}, t => {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-qq-cli-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const dir = join(root, 'workspace', 'session-multi')
+  mkdirSync(dir, { recursive: true })
+  const lines = [
+    '{"type":"session","cwd":"example"}',
+    '{"type":"user/message","data":{"source":{"kind":"group"},"content":[{"type":"text","text":"hello"}]}}',
+    '{"type":"assistant/message","data":{"message":{"content":"world"}}}',
+  ]
+  const frames = lines.map(line => zlib.zstdCompressSync(`${line}\n`))
+  writeFileSync(join(dir, 'session.v4.jsonl.zstd'), Buffer.concat(frames))
+  const result = runScript('session-dump.mjs', '--root', root)
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stdout, /^=== session-multi \| example \| 3 events/m)
+  assert.match(result.stdout, /user\(group\): hello/)
+  assert.match(result.stdout, /assistant: world/)
+})

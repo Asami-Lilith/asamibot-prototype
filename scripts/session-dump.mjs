@@ -18,8 +18,9 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
-import { createZstdDecompress } from 'node:zlib'
 import { execFileSync } from 'node:child_process'
+
+import { decodeFrames } from '../src/agent/zstd-frames.js'
 
 function parseArgs(argv) {
   const args = {}
@@ -38,15 +39,9 @@ async function decompress(path) {
   try {
     return execFileSync('zstd', ['-dc', path], { maxBuffer: 256 * 1024 * 1024 }).toString('utf8')
   } catch {
-    const chunks = []
-    const decoder = createZstdDecompress()
-    decoder.on('data', chunk => chunks.push(chunk))
-    await new Promise((resolve, reject) => {
-      decoder.on('end', resolve)
-      decoder.on('error', reject)
-      decoder.end(readFileSync(path))
-    })
-    return Buffer.concat(chunks).toString('utf8')
+    // No CLI (common on Windows): Node's stream stops after the first frame,
+    // so decode each frame explicitly to keep the whole session.
+    return decodeFrames(readFileSync(path))
   }
 }
 
