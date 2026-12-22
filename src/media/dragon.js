@@ -11,7 +11,7 @@
 
 import { spawn } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { isAbsolute, join, relative, sep } from 'node:path'
 
 /**
  * Read the working directory of one agent session.
@@ -29,6 +29,13 @@ export function sessionCwd(session) {
   return undefined
 }
 
+function workspaceRelativePath(root, cwd) {
+  const path = relative(root, cwd)
+  // On Windows, a different drive yields an absolute path.
+  if (isAbsolute(path) || path === '..' || path.startsWith(`..${sep}`)) return undefined
+  return path
+}
+
 /**
  * Derive the bot id from a session cwd inside the workspace root.
  * @param {string | undefined} cwd - calling agent's session cwd.
@@ -37,11 +44,7 @@ export function sessionCwd(session) {
  */
 export function botIdFromWorkspace(cwd, workspaceRoot) {
   if (!cwd || !workspaceRoot) return undefined
-  const root = resolve(workspaceRoot)
-  const actual = resolve(cwd)
-  if (!actual.startsWith(`${root}/`)) return undefined
-  const segment = actual.slice(root.length + 1).split('/')[0]
-  return segment || undefined
+  return workspaceRelativePath(workspaceRoot, cwd)?.split(sep)[0] || undefined
 }
 
 /**
@@ -52,9 +55,7 @@ export function botIdFromWorkspace(cwd, workspaceRoot) {
  */
 export function isDragonWorkspace(cwd, scope) {
   if (!cwd || !scope?.workspaceRoot || !scope?.botId) return false
-  const root = resolve(join(scope.workspaceRoot, scope.botId))
-  const actual = resolve(cwd)
-  return actual === root || actual.startsWith(`${root}/`)
+  return workspaceRelativePath(join(scope.workspaceRoot, scope.botId), cwd) !== undefined
 }
 
 /**

@@ -29,7 +29,7 @@
     }
   },
   "scripts": {
-    "check": "node --check index.js && find src -name '*.js' -exec node --check {} \\;",
+    "check": "node scripts/check.mjs",
     "echo": "node dev/echo.mjs",
     "init": "node scripts/init-workspaces.mjs",
     "test": "node --test",

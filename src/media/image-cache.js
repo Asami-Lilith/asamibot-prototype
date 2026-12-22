@@ -11,7 +11,7 @@
 
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
 const INDEX = 'index.json'
 
@@ -56,7 +56,7 @@ export class ImageCache {
 
   /** Record that a cached file was used (keeps it out of the LRU edge). */
   touch(path) {
-    const file = String(path).slice(String(path).lastIndexOf('/') + 1)
+    const file = basename(String(path))
     const entry = this.#items[file]
     if (!entry) return false
     entry.lastUsedAt = new Date().toISOString()
@@ -66,7 +66,7 @@ export class ImageCache {
 
   /** Mark one cached image as sent to a chat. */
   markSent(path) {
-    const file = String(path).slice(String(path).lastIndexOf('/') + 1)
+    const file = basename(String(path))
     const entry = this.#items[file]
     if (!entry) return false
     entry.sent = true
