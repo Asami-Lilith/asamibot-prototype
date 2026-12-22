@@ -391,7 +391,7 @@ async function main() {
   )
 }
 
-const isMain = process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)
+const isMain = process.argv[1] && resolve(process.argv[1]) === import.meta.filename
 if (isMain) {
   main().catch((error) => {
     console.error(error)
