@@ -1,9 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { isDragonWorkspace, sessionCwd } from '../../src/media/dragon.js'
+import { botIdFromWorkspace, isDragonWorkspace, sessionCwd } from '../../src/media/dragon.js'
 
 const scope = { workspaceRoot: '/srv/qq/workspaces', botId: 'dragon-bot' }
+
+test('handles Windows drive paths and rejects other drives', { skip: process.platform !== 'win32' }, () => {
+  const scope = { workspaceRoot: 'C:\\bots', botId: 'gm' }
+  const cwd = 'C:\\bots\\gm\\groups\\123'
+  assert.equal(botIdFromWorkspace(cwd, scope.workspaceRoot), 'gm')
+  assert.equal(isDragonWorkspace(cwd, scope), true)
+  assert.equal(botIdFromWorkspace('D:\\bots\\gm', scope.workspaceRoot), undefined)
+  assert.equal(isDragonWorkspace('D:\\bots\\gm', scope), false)
+})
 
 test('allows the configured workspace and its children', () => {
   assert.equal(isDragonWorkspace('/srv/qq/workspaces/dragon-bot', scope), true)

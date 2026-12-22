@@ -38,6 +38,7 @@ test('stores, marks and stats cached images', () => {
   const stored = cache.put({ data: PNG, ext: 'png', url: 'https://example.com/a.png', pageUrl: 'https://example.com' })
   assert.ok(existsSync(stored.path))
   assert.equal(cache.stats().files, 1)
+  assert.equal(cache.touch(stored.path), true)
   assert.equal(cache.markSent(stored.path), true)
   assert.equal(cache.stats().sent, 1)
 })
