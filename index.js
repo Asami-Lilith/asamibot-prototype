@@ -20,7 +20,9 @@ import { registerAccountSearch } from './src/search-provider.js'
 import { registerTools } from './src/chat/tools.js'
 
 export const name = 'dsh-qq'
-export const inject = ['tools', 'agents']
+// sessionData is required by DSH >= 0.4 for seeding a new agent session with
+// imported QQ history (agents.create() only accepts an empty session there).
+export const inject = ['tools', 'agents', 'sessionData']
 
 function loggerFor(ctx) {
   // DSH's logger sink is not always attached to the process streams (the sdk/web

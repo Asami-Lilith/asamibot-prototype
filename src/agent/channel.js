@@ -743,12 +743,7 @@ export class AgentChannel {
     const agentOptions = this.#agentOptions()
 
     const sessionId = randomUUID()
-    const options = {
-      sessionId,
-      meta: { cwd: workspace },
-      agentOptions,
-    }
-    if (seed.events.length > 0) options.seed = seed.events
+    const meta = { cwd: workspace }
 
     // A raw agents.create() does not compose an agent preset on its own; mount
     // the configured/default preset so the session gets the standard tools
@@ -756,12 +751,25 @@ export class AgentChannel {
     const presets = this.#ctx.get('agentPresets')
     if (presets) {
       const preset = await presets.resolve(this.#config?.agent?.preset)
-      options.meta.agentPreset = preset.id
+      meta.agentPreset = preset.id
     }
     const setup = await this.#presetSetup()
-    if (setup) options.setup = setup
+    const common = { agentOptions, ...(setup ? { setup } : {}) }
 
-    const handle = await this.#ctx.agents.create(options)
+    let handle
+    if (seed.events.length > 0) {
+      // DSH >= 0.4: agents.create() refuses a non-empty seed / parent lineage.
+      // Seeded history is constructed as SessionData and handed to the agent
+      // factory through agents.createFromData(); ownership of `data` moves to
+      // the registry on success, so do not close it here.
+      const sessionData = this.#ctx.get('sessionData')
+      if (!sessionData) throw new Error('dsh-qq: sessionData service unavailable (requires DSH >= 0.4.0-rc.2)')
+      const data = await sessionData.create(sessionId, meta, { seed: seed.events })
+      handle = await this.#ctx.agents.createFromData(data, common)
+    } else {
+      // A fresh session with no history still uses the ordinary factory.
+      handle = await this.#ctx.agents.create({ sessionId, meta, ...common })
+    }
 
     // Pin the session read-only and approval-free before the first model step.
     try {

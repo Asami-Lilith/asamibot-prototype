@@ -27,8 +27,41 @@ function seedHistory(runtime, botId, kind, chatId, rows) {
 }
 
 function makeCtx(events, created) {
+  const build = (sessionId, meta, seed, via) => {
+    const session = {
+      id: sessionId,
+      appended: [],
+      append(type, data) { this.appended.push([type, data]) },
+    }
+    const agent = {
+      id: sessionId,
+      session,
+      followup() {
+        setTimeout(() => {
+          events.emit('session/event', session, {
+            type: 'assistant/message',
+            data: { message: { content: [{ type: 'text', text: '收到，我来处理。' }] } },
+          })
+        }, 0)
+      },
+      async whenIdle() {
+        await new Promise(resolve => setTimeout(resolve, 10))
+      },
+    }
+    created.push({ options: { sessionId, meta, seed }, session, via })
+    return { agent, dispose: async () => {} }
+  }
   return {
-    get: () => undefined,
+    get(name) {
+      if (name === 'sessionData') {
+        return {
+          create: async (sessionId, meta, options = {}) => {
+            return { id: sessionId, meta, seed: options.seed }
+          },
+        }
+      }
+      return undefined
+    },
     on(name, handler) {
       events.on(name, handler)
       return () => events.off(name, handler)
@@ -36,30 +69,8 @@ function makeCtx(events, created) {
     agents: {
       get: () => undefined,
       resume: async () => { throw new Error('no such session') },
-      create: async options => {
-        const session = {
-          id: options.sessionId,
-          appended: [],
-          append(type, data) { this.appended.push([type, data]) },
-        }
-        const agent = {
-          id: options.sessionId,
-          session,
-          followup() {
-            setTimeout(() => {
-              events.emit('session/event', session, {
-                type: 'assistant/message',
-                data: { message: { content: [{ type: 'text', text: '收到，我来处理。' }] } },
-              })
-            }, 0)
-          },
-          async whenIdle() {
-            await new Promise(resolve => setTimeout(resolve, 10))
-          },
-        }
-        created.push({ options, session })
-        return { agent, dispose: async () => {} }
-      },
+      create: async options => build(options.sessionId, options.meta, undefined, 'create'),
+      createFromData: async (data, options = {}) => build(data.id, data.meta, data.seed, 'createFromData'),
     },
   }
 }
@@ -140,6 +151,9 @@ test('agent mode seeds, pins read-only, replies and persists the mapping', async
   assert.equal(created.length, 1)
   const options = created[0].options
   const sessionState = created[0].session
+  // DSH >= 0.4: seeded history must go through sessionData.create() and
+  // agents.createFromData(); agents.create() only accepts an empty session.
+  assert.equal(created[0].via, 'createFromData')
   assert.equal(options.meta.cwd, join(runtime.workspaceRoot, 'lili'))
   assert.ok(Array.isArray(options.seed))
   assert.equal(options.seed[0].type, 'turn/start')
@@ -189,7 +203,7 @@ test('parks the remaining chunks when the passive reply budget runs out', async 
   const events = new EventEmitter()
   const ctx = makeCtx(events, [])
   const longText = '甲'.repeat(5000)
-  ctx.agents.create = async options => {
+  const createAgent = async options => {
     const session = { id: options.sessionId, appended: [], append() {} }
     const agent = {
       id: options.sessionId,
@@ -208,6 +222,13 @@ test('parks the remaining chunks when the passive reply budget runs out', async 
     }
     return { agent, dispose: async () => {} }
   }
+  ctx.agents.create = createAgent
+  ctx.agents.createFromData = async (data, options = {}) => createAgent({
+    ...options,
+    sessionId: data.id,
+    meta: data.meta,
+    seed: data.seed,
+  })
   const channel = new AgentChannel({
     ctx,
     runtime,
@@ -252,8 +273,50 @@ test('coalesces messages that arrive during an active turn into one follow-up', 
   const followups = []
   let releaseFirst
   const firstGate = new Promise(resolve => { releaseFirst = resolve })
+  const createAgent = async options => {
+    const session = {
+      id: options.sessionId,
+      appended: [],
+      append(type, data) { this.appended.push([type, data]) },
+    }
+    let calls = 0
+    const agent = {
+      id: options.sessionId,
+      session,
+      followup(message) {
+        calls += 1
+        const text = message.content?.[0]?.text ?? ''
+        followups.push(text)
+        if (calls === 1) {
+          void firstGate.then(() => {
+            events.emit('session/event', session, {
+              type: 'assistant/message',
+              data: { message: { content: [{ type: 'text', text: '回复一' }] } },
+            })
+          })
+        } else {
+          setTimeout(() => {
+            events.emit('session/event', session, {
+              type: 'assistant/message',
+              data: { message: { content: [{ type: 'text', text: '回复二' }] } },
+            })
+          }, 0)
+        }
+      },
+      async whenIdle() {
+        if (calls === 1) await firstGate
+        await new Promise(resolve => setTimeout(resolve, 10))
+      },
+    }
+    return { agent, dispose: async () => {} }
+  }
   const ctx = {
-    get: () => undefined,
+    get(name) {
+      if (name === 'sessionData') {
+        return { create: async (sessionId, meta, options = {}) => ({ id: sessionId, meta, seed: options.seed }) }
+      }
+      return undefined
+    },
     on(name, handler) {
       events.on(name, handler)
       return () => events.off(name, handler)
@@ -261,43 +324,13 @@ test('coalesces messages that arrive during an active turn into one follow-up', 
     agents: {
       get: () => undefined,
       resume: async () => { throw new Error('no such session') },
-      create: async options => {
-        const session = {
-          id: options.sessionId,
-          appended: [],
-          append(type, data) { this.appended.push([type, data]) },
-        }
-        let calls = 0
-        const agent = {
-          id: options.sessionId,
-          session,
-          followup(message) {
-            calls += 1
-            const text = message.content?.[0]?.text ?? ''
-            followups.push(text)
-            if (calls === 1) {
-              void firstGate.then(() => {
-                events.emit('session/event', session, {
-                  type: 'assistant/message',
-                  data: { message: { content: [{ type: 'text', text: '回复一' }] } },
-                })
-              })
-            } else {
-              setTimeout(() => {
-                events.emit('session/event', session, {
-                  type: 'assistant/message',
-                  data: { message: { content: [{ type: 'text', text: '回复二' }] } },
-                })
-              }, 0)
-            }
-          },
-          async whenIdle() {
-            if (calls === 1) await firstGate
-            await new Promise(resolve => setTimeout(resolve, 10))
-          },
-        }
-        return { agent, dispose: async () => {} }
-      },
+      create: createAgent,
+      createFromData: async (data, options = {}) => createAgent({
+        ...options,
+        sessionId: data.id,
+        meta: data.meta,
+        seed: data.seed,
+      }),
     },
   }
 
@@ -347,4 +380,30 @@ test('coalesces messages that arrive during an active turn into one follow-up', 
   assert.match(followups[1], /减少 qq_send_message/)
   assert.deepEqual(runtime.sent.map(message => message.text), ['回复一', '回复二'])
   assert.equal(runtime.sent[1].msgId, 'msg-3')
+})
+
+test('fresh session without history uses agents.create, not sessionData', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-qq-fresh-'))
+  const runtime = makeRuntime(root)
+  const events = new EventEmitter()
+  const created = []
+  const ctx = makeCtx(events, created)
+  const channel = new AgentChannel({
+    ctx,
+    runtime,
+    config: { mode: 'agent', history: { injectMaxChars: 1000 } },
+    logger: { info() {}, warn() {}, error() {} },
+  })
+  runtime.emit('message', {
+    key: 'lili:group:g1', botId: 'lili', kind: 'group', chatId: 'g1', title: '群 g1',
+    content: '第一条', sender: 'u1', msgId: 'msg-1',
+  })
+  const deadline = Date.now() + 2000
+  while (created.length === 0 && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 10))
+  }
+  channel.dispose()
+  assert.equal(created.length, 1)
+  assert.equal(created[0].via, 'create')
+  assert.equal(created[0].options.seed, undefined)
 })
