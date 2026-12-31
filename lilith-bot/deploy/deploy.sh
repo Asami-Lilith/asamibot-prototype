@@ -17,13 +17,13 @@ export GOCACHE="${GOCACHE:-/tmp/lilith-tools/gocache}"
 export GOMODCACHE="${GOMODCACHE:-/tmp/lilith-tools/gomodcache}"
 export GOPATH="${GOPATH:-/tmp/lilith-tools/gopath}"
 export GOPROXY="${GOPROXY:-https://goproxy.cn,direct}"
-export CGO_ENABLED=0 GOOS=linux GOARCH=amd64
 
 echo "==> vet + tests (local)"
 "$GO" vet ./...
 "$GO" test ./... -count=1
 
 echo "==> build linux/amd64"
+export CGO_ENABLED=0 GOOS=linux GOARCH=amd64
 "$GO" build -trimpath -ldflags "-s -w" -o dist/lilith-bot-linux-amd64 ./cmd/lilith-bot
 REV="$(git rev-parse --short HEAD 2>/dev/null || echo nogit)-$(date -u +%Y%m%d.%H%M%S)"
 tar -czf "dist/lilith-bot-${REV}.tar.gz" -C dist lilith-bot-linux-amd64
