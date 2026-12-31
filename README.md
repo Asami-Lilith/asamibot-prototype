@@ -3,6 +3,7 @@
 > **仓库结构（2026-12）**
 > - `lilith-bot/`：独立 Go 运行时，生产中的 LILI（莉莉丝）与 GM 两个 QQ 机器人都由它承载（频道/群/单聊、去重与可插入回合管线、记忆卡、可插拔 MCP 工具）。见 [lilith-bot/README.md](lilith-bot/README.md)。
 > - 根目录的 `dsh-qq`：DeepSeek Harness QQ 通道插件，已适配 **DSH 0.4.0-rc.2**（Node `^24.22.3 || >=26.13.1`）。DSH 侧的 QQ bot 当前均已停用（由 Go 服务承载），插件保留用于 DSH 原生托管场景。
+> - 辅助脚本：`check`、颜文字校验、`doctor`、日志查看、Bangumi 导入、工作区初始化已迁移为 **Python 3.11+ 标准库**实现；DSH 插件入口 `index.js`/`src/**` 与强依赖 Node 的 `session-dump`、`validate-seed`、`dev/echo` 保留 JS（对照见 [scripts/README.md](scripts/README.md)）。后续的“去鱼味/二次元气息”调研见 [lilith-bot/docs/design/STYLE-RESEARCH.md](lilith-bot/docs/design/STYLE-RESEARCH.md)。
 > - 人设文件不在本仓库：`skills/lilith-persona/`、`skills/zhao-yuxuan/` 等只部署到服务器。
 
 DeepSeek Harness 的 QQ 通道插件（Host-only bundle）。用 QQ 官方机器人账号
@@ -13,6 +14,8 @@ DeepSeek Harness 的 QQ 通道插件（Host-only bundle）。用 QQ 官方机器
 - `agent`：每个群/私聊一个持久 DSH 会话，注入真实历史，只读运行，回复用被动消息发回。
 
 只配置 `QQ_BOT_APP_ID` + `QQ_BOT_SECRET` 就能跑，不需要 JSON 配置文件。
+
+运行前置：Node `^24.22.3 || >=26.13.1`（DSH 0.4.0-rc.2）；`npm run check/doctor/init/logs/kaomoji:check`、`npm test` 与旧 `.mjs` 兼容入口需要 PATH 中有 `python3`（3.11+，只用标准库）。
 
 ## 快速开始
 
@@ -89,7 +92,7 @@ dsh-qq/
 │   │   └── index.js          # 按文案语气检索、按 id 取图
 │   ├── search-provider.js    # DSH web.search 适配
 ├── test/                     # 与 src 分组对应的 node:test
-├── scripts/                  # 一次性/运维脚本（Bangumi 导入、工作区初始化、会话调试）
+├── scripts/                  # 运维脚本：多数已迁移 Python（Bangumi 导入、工作区初始化、doctor、logs、check、颜文字校验）；session-dump/validate-seed 保留 JS（见 scripts/README.md）
 ├── docs/                     # 架构、配置、Bangumi、人设
 ├── skills/                   # 离线技能（QQ API v2、可选人设）
 ├── deploy/                   # 服务器部署（直接 tar/ssh，不使用 git）
@@ -305,7 +308,10 @@ npm run check
 npm test
 npm run doctor      # 校验 env + QQ token
 npm run logs        # 格式化查看 PM2 日志
+npm run init        # 手动初始化工作区（Python 实现）
 ```
+
+`npm test` 同时通过桥接测试执行 `python3 -B -m unittest discover -s test/scripts`（16 项 Python 测试）；Python 版本要求 3.11+。
 
 ## 查看 DSH 会话与工具调用
 
@@ -320,7 +326,8 @@ node scripts/session-dump.mjs --id <id>
 通常插件启动时会自动建；也可以手动补：
 
 ```bash
-node scripts/init-workspaces.mjs
+npm run init
+# 或 python3 scripts/init_workspaces.py；旧 node scripts/init-workspaces.mjs 仍作为兼容转发器可用
 ```
 
 幂等：已存在的目录和文件不会被动；新群出现后再跑一次即可。
