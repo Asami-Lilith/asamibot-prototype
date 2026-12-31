@@ -120,14 +120,14 @@ DSH_QQ_MODEL=deepseek-v4.1-flash
 | `logging.maxLineChars` | `2000` | 单行上限，超出加 `…[clipped]` |
 | `logging.maxDetailChars` | `160` | 字段值默认上限 |
 | `logging.botLimits` | `{}` | 按 bot id 覆盖上限，如 `{"qq": 80}` |
-| `logging.groupLimits` | `{}` | 按群/用户 openid 覆盖上限，如 `{"30D9431D…": 40}` |
+| `logging.groupLimits` | `{}` | 按群/用户 openid 覆盖上限，如 `{"<group_openid>": 40}` |
 
 ```json
 "logging": {
   "level": "info",
   "maxDetailChars": 160,
   "botLimits": { "qq": 80 },
-  "groupLimits": { "30D9431D29862BBD03B4DE1178DF5A7B": 40 }
+  "groupLimits": { "<group_openid>": 40 }
 }
 ```
 

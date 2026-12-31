@@ -5,7 +5,7 @@
 
 ## 前置
 
-- Node.js ≥ 22（推荐 24），已安装 DSH（或让脚本装最新版）
+- Node.js `^24.22.3 || >=26.13.1`（推荐 24.24.0），已安装 DSH `0.4.0-rc.2`（或让脚本装对应版本）
 - 一台能出网、能连 QQ 网关的服务器
 - QQ 开放平台机器人的 **AppID + AppSecret**
 - 可选：PM2（常驻）、pnpm（DSH 插件安装依赖）
@@ -20,7 +20,7 @@ bash deploy/setup-server.sh
 
 脚本会：
 
-1. 检查/安装 `dsh`（可用 `DSH_VERSION=0.2.2-rc.5` 固定版本）；
+1. 检查/安装 `dsh`（可用 `DSH_VERSION=0.4.0-rc.2` 固定版本）；
 2. 建 `logs/ workspaces/ state/`；
 3. 创建空的 `$DSH_HOME/.env`（权限 600），提醒你填 `QQ_BOT_APP_ID` / `QQ_BOT_SECRET`；
 4. 建 `web` 模板的 `qq` profile；
@@ -41,7 +41,7 @@ pm2 restart dsh-qq --update-env
 ```bash
 DSH_QQ_SERVER=user@host \
 DSH_QQ_TARGET=/path/to/dsh-qq \
-DSH_QQ_NODE_BIN=/home/user/.nvm/versions/node/v24.18.0/bin \
+DSH_QQ_NODE_BIN=/home/user/.nvm/versions/node/v24.24.0/bin \
 npm run deploy
 ```
 

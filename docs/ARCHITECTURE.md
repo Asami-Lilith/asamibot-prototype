@@ -53,8 +53,9 @@ PM2
 ## 4. 会话模型
 
 - `state/sessions.json`：`botId:kind:chatId → { sessionId, createdAt, injectedLines, lastMessageAt }`。
-- 首次收到某 chat 消息时用 `ctx.agents.create({ sessionId, meta: { cwd: botWorkspace } })`；
-  之后 `resume()` 同一个会话，重启后不丢。
+- 首次收到某 chat 消息时用 `ctx.agents.create({ sessionId, meta: { cwd: botWorkspace } })`（无历史时）；
+  有历史时在 DSH ≥0.4 下先 `ctx.sessionData.create(sessionId, meta, { seed })` 再 `ctx.agents.createFromData(data, ...)`；
+  之后 `resume()` 同一个会话，重启后不丢。`inject` 含 `tools`, `agents`, `sessionData`。
 - 创建后立刻向会话追加 `sandbox/mode = read-only` 与 `approval/policy = never`，
   保证 agent 侧没有写权限、也不会卡在无人应答的审批上。
 - 每个 chat 串行处理消息；同一会话的 followup 不并发，避免输出串线。
@@ -73,7 +74,7 @@ PM2
 - 注入预算 `history.injectMaxChars`（默认 180000 字符）；从最新往前取，
   单条超预算的消息跳过而不是阻塞更早内容。
 - 压缩后会话里只剩摘要，但 `history.jsonl` 保留原文；`qq_search_history` 负责回查。
-- 注入只在会话首次创建时发生一次，`state/sessions.json` 记录 `injectedLines`；
+- 注入只在会话首次创建时发生一次（`sessionData.create` 的 seed 会落盘）；`state/sessions.json` 记录会话映射；
   DSH 重启后 resume，不重复注入。
 
 ## 6. 历史检索
