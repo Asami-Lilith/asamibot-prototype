@@ -111,7 +111,7 @@ LIVE_TOOL_OK finish=tool_calls tool_calls=1 names=[get_weather] args={"city": "�
 
 ## 6. v0.3.0 回归（GM 迁移 + DSH 0.4 升级）
 
-- **Go**：`go vet ./...` 无输出；`gofmt -l .` 无输出；`go test -race ./... -count=1` 全部包通过，共 **170** 个 Test 函数。
+- **Go**：`go vet ./...` 无输出；`gofmt -l .` 无输出；`go test -race ./... -count=1` 全部包通过，共 **172** 个 Test 函数（另新增 per-bot TTS 非法类型校验与嵌套指针深拷贝测试）。
   - 新增 `TestBotTTSOverride`：验证全局 tts 不被 per-bot override 污染（pointer 深拷贝），GM design/200/singing 与继承字段正确。
   - 新增 `TestPerBotTTSAndDragonGating`：双 bot 配置下 persona 映射（lili→lilith-persona、gm→zhao-yuxuan）；GM 有 design TTS 扩展而 LILI 无（全局 off）；`qq_send_voice` 仅 GM 可见；`qq_dragon_image` 仅 GM 可见。
   - 既有 memory/tools/runtime/outbound/media 回归继续通过。
@@ -139,3 +139,12 @@ DRAGON_OK bot=gm bytes=23351 file=<generated>.png
 - per-bot TTS：LILI 克隆参考音色、GM 设计音色均真实合成成功（MIMO API、WAV 有效）；200/800 字预算按 bot 生效。
 - GM 龙图：通过 `dragon.botId=gm`、`scripts/dragon-gen.py`、外部 `qq_agent_extras` 包与 venv 真实生成了 PNG（写入 GM 的 `tmp/dragon/`）。LILI 因不是 `dragon.botId` 不会获得该工具。
 - LILI 真实群消息：02:18–17:22 日志中处理了多条 ambient 消息（最终回复/主动沉默均有，final_sent 正确），证明 Go 网关→去重→会话→LLM→工具→QQ 出站链路已实际工作。
+
+## 8. 公开仓库推送与干净克隆验收
+
+- 仓库：`https://github.com/Asami-Lilith/asamibot-prototype`（public，`main`）。所有提交作者：`Asami-Lilith <asami_lilith@outlook.com>`。
+- **人设不进 Git 历史**：推送前用 `git filter-branch` 对全部历史移除旧 `skills/lilith-persona/SKILL.md`，清理 `refs/original`、reflog 并 `git gc --prune=now` 后以 `--force-with-lease` 推送；验证 `git rev-list --objects --all | grep -i 'skills/lilith-persona\|zhao-yuxuan'` 为空，`git log -S '浅見リリス' --all` 为空。当前 `git ls-files` 只含 `lilith-bot/skills/README.md`。人设正文只存在于本地工作区与服务器 `skills/`。
+- 分类提交约 30 个：Go 核心按模块分别提交（config/logging、qq、store、outbound、llm、agent、runtime、tools、media、external、memory、style、legacy、app/CLI、docs、deploy），随后是 dsh-qq 插件 / 仓库卫生 / QA 修复的独立提交（详见 `git log`）。
+- 敏感信息：推送候选与历史对象扫描无真实服务器 IP、用户名、appId、真实群 openid、私有密钥；公开文档与 `deploy/config.example.json` 使用占位符。
+- **干净克隆验收**：从 GitHub clone 到临时目录（depth 1）后：只含 `lilith-bot/skills/README.md`；`go vet ./...`、`go test ./... -count=1` 全部 Go 包通过；根目录 `npm test` 154 pass / 1 skipped / 0 fail。
+- 服务器最终状态（补记）：`lilith-bot online ~20 MB`（lili+gm 均 ready，inbox=0）；`dsh-qq online ~196–268 MB`（DSH 0.4.0-rc.2，Node 24.24.0，两 bot 在 DSH 配置中 disabled）；`searxng online ~39 MB`。
