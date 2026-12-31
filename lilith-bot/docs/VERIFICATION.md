@@ -153,3 +153,13 @@ DRAGON_OK bot=gm bytes=23351 file=<generated>.png
 
 - 初次实测发现脚本在本地 `go test` 前就导出了 `GOOS=linux GOARCH=amd64`，导致测试二进制在本机无法执行；已把交叉编译环境变量限制到 build 阶段（`fix(deploy): run local tests on the host platform before cross-compiling`）。
 - 修复后在服务器端完整执行：本地 vet/test → linux/amd64 构建 → 上传 release → 远端原子替换二进制/scripts/plugins/docs/skills → `doctor -live`（两 bot persona/TTS/dragon/Bangumi + QQ token + LLM + SearXNG 全部 OK）→ `export LILITH_BOT_TARGET` + `cd $TARGET` → `pm2 startOrRestart` → `/readyz` 200（lili、gm 均 ready，inbox=0）。PM2 显示 `lilith-bot online ~21 MB`、`dsh-qq online ~196 MB`（DSH 0.4.0-rc.2）、`searxng online ~40 MB`；部署没有触碰远端 `config.json`/`data/` 与 DSH 网关配置。
+
+## 10. v0.4.0 回归（去鱼味/二次元气息 + 辅助脚本迁 Python）
+
+- 公开调研：[docs/design/STYLE-RESEARCH.md](design/STYLE-RESEARCH.md)（12 个去 AI 味公开来源 + 7 个二次元/轻小说实践 + 许可注意）。
+- 人设私有升级（**不进 Git**）：`skills/lilith-persona/SKILL.md` 正文约 4.0k 汉字，新增 `references/anime-voice.md`、扩充 `references/anti-yubagu.md`；6 组原创示范，工具名与 system.md 一致。
+- `internal/style`：规则 28→**45 条 / 16 类**；新增 5 个分类常量（staccato/single-cut/apology/translationese/anime-template）；`testdata/rewrite-prompt.md` 同步。`go test -race ./internal/style` 19 个 Test 全通过；每条规则有正例，新增低误伤/二次元正常台词测试。
+- `internal/app/style.go`：LLM rewrite 只在 report.Level medium/high 触发；新增 `TestShouldRewriteOnlyOnMediumOrHigh`。
+- 根仓库辅助脚本：Python 3.11+ 标准库迁 6 个 CLI（check/kaomoji-check/doctor/logs/bangumi-import/init-workspaces）；保留 JS：`validate-seed.mjs`、`session-dump.mjs`、`dev/echo.mjs`、DSH 插件入口 `index.js`/`src/**`、PM2 `ecosystem.config.cjs`；旧 `.mjs` 兼容入口保留 logs/bangumi-import/init-workspaces。
+- 回归结果（本地）：Go `gofmt -l` 空、`go vet ./...` 通过、`go test ./...` 与 `go test -race ./...` 全通过（**177 个 Test 函数**）；根 Node `npm run check` 通过、`npm test` **157 项（156 pass / 1 个既有平台跳过）**；Python unittest **16 项通过**；`python3 -B -m unittest discover -s test/scripts` 通过。
+- 待服务器验证（SSH 恢复后）：把新版二进制的 style 改动与私有 persona 文件上传到 `/home/ai_user/lilith-bot`，部署并 `doctor -live`；将 Python 辅助脚本/测试同步到服务器 `dsh-qq`，在 Python 3.11.6 上跑 `npm test`（本机无 3.11 解释器，只有 3.12/3.14）。

@@ -47,7 +47,7 @@ cp deploy/config.example.json config.json   # 改路径/凭据环境变量名
 | 工具先发一部分 | 可，但最终文本会再发一次 | 可；最终文本去重、同 turn+同内容出站幂等 |
 | 被动回复 | 内存态、C2C 错按 5、先占号 | SQLite 持久 `msg_id→seq`，群 5 / C2C 4，区分失败语义 |
 | 会话 / 历史 / 压缩后检索 | 会话在 DSH、history.jsonl | SQLite history + 镜像 JSONL + `qq_search_history`；按预算注入 |
-| 人设 / 去鱼味 | SKILL 需手动且与 AGENTS 冲突 | 重写 SKILL + 诊断/改写参考；确定性固定规则 + 可选 LLM 改写 |
+| 人设 / 去鱼味 | SKILL 需手动且与 AGENTS 冲突 | 去鱼味+二次元轻小说气息的方向重写（私有服务器文件）；**45 条、16 类**检测规则 + 安全 sanitize；`style.rewrite` 仅在 `medium`/`high` 命中时调用一次 LLM（默认关） |
 | 图片 / 贴纸 / 颜文字 / Bangumi / TTS / Dragon / 找图 | Node 实现 | Go 重写，修 SSRF 固定 IP、流式大小限制、路径越权、NSFW 过滤覆盖等 |
 | 工具开关 / 扩展 | DSH 全局工具 + tools.json | 每 bot `tools.json` 热加载；内置工具 + 外部 MCP stdio 插件热加载/重启 |
 | 日志 | 同步文本 / PM2 | slog JSON、异步有界队列（满则丢弃并计数）、轮转、字段脱敏/截断、`/metrics` |
@@ -67,14 +67,14 @@ internal/memory/         记忆卡、异步抽取、MCP stdio 服务（memory-mc
 internal/tools/          工具体系：内置工具 + 每 bot 开关 + 外部 MCP 适配
 internal/external/       MCP stdio 插件客户端与管理器（热加载/重启/超时/串行）
 internal/media/          入站图、缓存、贴纸库、aigengtu、kaomoji、TTS、Bangumi、Dragon、找图
-internal/style/          去 AI 味 / DeepSeek 鱼八股检测器、安全 sanitize、改写 prompt
+internal/style/          去 AI 味 / DeepSeek 鱼八股 / 二次元模板化检测器：45 条规则、16 类、安全 sanitize、改写 prompt
 internal/safefetch/      SSRF 安全下载（固定 IP 拨号、重定向复检、流式上限）
 internal/search/         SearXNG 搜索 / 网页正文抓取
 internal/config/         默认值、JSON + env/.env、路径解析、校验
 internal/logging/        异步日志、轮转、脱敏、截断
 internal/app/            装配、生命周期、管理端点、维护任务、flock 单实例锁
-skills/lilith-persona/   人设 SKILL 与去鱼味/humanize 参考
-docs/                    架构、配置、部署、DSH/MCP、记忆设计（内部 audit 不在 Git 发布）
+skills/lilith-persona/   人设 SKILL 与去鱼味/humanize/二次元语感参考（仅服务器；不进 Git）
+docs/                    架构、配置、部署、DSH/MCP、记忆设计、风格调研 STYLE-RESEARCH.md（内部 audit 不在 Git 发布）
 skills/                  # 真实人设文件被 .gitignore 排除；仓库只提交 skills/README.md
 deploy/                  PM2 配置、示例配置、发布脚本
 ```
@@ -91,6 +91,8 @@ deploy/                  PM2 配置、示例配置、发布脚本
 - 上线步骤与回滚见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
 - **当前部署状态**：LILI 与 GM 都已由本 Go 服务承载；DSH 已升级到 0.4.0-rc.2（Node 24.24.0），仓库根目录的 dsh-qq 插件已适配并保留，但 DSH 的 QQ 配置里两个 bot 均已禁用（避免双网关）。
 - **DSH 插件**：本仓库根目录仍包含适配 DSH 0.4 的 dsh-qq（`engines.dsh: ^0.4.0-rc.2`，历史 seed 用 `sessionData.create` + `agents.createFromData`）；升级依据见 docs/design/DSH-UPGRADE.md。
+- **去鱼味与二次元气息**：人设 skill 私有升级（不提交 Git）；`internal/style` 扩到 45 条规则（新增 staccato / single-cut / apology / translationese / anime-template 等分类）。默认仍只做低误伤 sanitize，`style.rewrite=true` 时只在 `medium`/`high` 命中触发一次改写，避免低命中导致每条闲聊多一次模型调用。公开调研与可引用来源见 [docs/design/STYLE-RESEARCH.md](docs/design/STYLE-RESEARCH.md)。`reasoning_effort` 的 A/B 顺序与成本提醒见该文档：`none` 才关思考，`low/high/max` 仍开思考；纯闲聊可试 `low`/`none`，工具/查证保持 `high`。
+- **辅助脚本**：仓库根的 `dsh-qq` 辅助脚本多数已迁 Python（3.11+ 标准库），DSH 插件入口与少数 Node 强耦合工具保留 JS，详见根目录 README 与 `scripts/README.md`；Go 运行时本身不含 JS。
 
 ## 测试
 
@@ -105,6 +107,9 @@ agent 循环（工具先发/最终去重/steer 中断/ambient/质量重试）、
 rest-resume/记忆注入/steer 插入/收件箱 drain）、store（重启持久去重/inbox/outbox）、memory（卡片版本/
 预算/作用域/抽取校验/MCP）、tools（每 bot 开关/热加载/路径越权/外部工具/卡片校验）、safefetch（私网/
 保留地址/重定向复检/大小/类型）、llm（SSE 聚合/工具调用/重试/401 不重试/中断）、media（SSRF 入站、
-图片命名、贴纸升级/字节上限、aigengtu、kaomoji、TTS、Bangumi、Dragon、找图）、style（每类规则/低误伤/
-sanitize 幂等）、logging（脱敏/截断/轮转/异步丢弃计数）、config（默认/env 覆盖/校验）、external
-（MCP 分页工具/超时重启/热加载/环境最小化/24 用例）、app（装配/管理端点/单实例锁）、legacy（旧工作区幂等导入）。
+图片命名、贴纸升级/字节上限、aigengtu、kaomoji、TTS、Bangumi、Dragon、找图）、style（45 条规则/16 类每类
+正例/低误伤/二次元正常台词不误报/sanitize 幂等/改写 prompt 与 testdata 一致）、logging（脱敏/截断/轮转/
+异步丢弃计数）、config（默认/env 覆盖/校验/per-bot TTS 非法类型与嵌套指针深拷贝）、external
+（MCP 分页工具/超时重启/热加载/环境最小化/24 用例）、app（装配/管理端点/单实例锁/rewrite 仅 medium+）、
+legacy（旧工作区幂等导入）。当前共 **177 个 Go Test 函数**（`go test -race ./...` 全通过）；根目录 Node 插件
+157 项（156 pass/1 skip）与 16 项 Python CLI 测试另行覆盖。

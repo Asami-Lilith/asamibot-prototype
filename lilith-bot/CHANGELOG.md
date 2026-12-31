@@ -74,3 +74,19 @@
 - 回归：Go 170 个 Test（全量 `-race` 通过），dsh-qq 146 项；实测 LILI 在切换后处理了多条真实群消息（ambient，成功回复）；服务器 probe 实测 per-bot TTS（lili clone 253 KB WAV、gm design 300 KB WAV）与 GM 龙图生成（23 KB PNG）均成功。
 - 回归修复：`TestRuntimeSteerInsertsDuringActiveTurn` 在 `-race` 下偶发读到出站历史尚未落库的竞态改为等待（非产品缺陷）；`-race -count=10` 通过。
 
+## 0.4.0 — 2026-12-31（去鱼味 + 二次元气息 + 辅助脚本迁 Python）
+
+### 风格与去鱼味
+- 公开调研报告 [docs/design/STYLE-RESEARCH.md](docs/design/STYLE-RESEARCH.md)：整理 12 个公开去 AI 味/鱼八股来源与 7 个二次元/轻小说角色实践，区分可当诊断词表与不可当常驻禁令的用法，并记录许可/归属注意。
+- `internal/style`：规则 28 → **45 条 / 16 类**。新增/强化 staccato、single-cut（仅整行 low）、apology.officialese/apology.formula、translationese、anime-cliche/anime-catch（仅 low，保留角色正常动作/口癖）、meta-tool/meta-draft、summary.thesis/narrator、self-comment、comparative-emotion 主语收窄（声音/身体）与 bare-low、self-marker 变体等；不硬禁“稳/很平/我不拦/不催”等短词；不扩 Sanitize 白名单；RewritePrompt 增强并明确 anime-template 只降密度保留本色。
+- `internal/app/style.go`：`style.rewrite` 仅在 Level=medium/high 时触发 LLM 改写，low-only 命中不再触发（默认 rewrite 仍关）；新增 `TestShouldRewriteOnlyOnMediumOrHigh`。
+- 人设（私有，仅本地/服务器，不进 Git）：`skills/lilith-persona/SKILL.md` 去鱼味 + 二次元轻小说气息重写（约 4.0k 汉字），`references/anti-yubagu.md` 扩充，新建 `references/anime-voice.md`；保留敬语教师外壳/傲娇/严肃收壳，6 组原创高好感示范，强化事实围栏，移除常驻负面词表。
+
+### 辅助 JS 脚本迁移（根目录 dsh-qq）
+- Python 3.11+ 标准库迁移：`check.py`、`kaomoji_check.py`（+qqlib/kaomoji.py）、`doctor.py`（+qqlib/config.py）、`logs.py`、`bangumi_import.py`（zipfile/sqlite3，+qqlib/bangumi_tags.py）、`init_workspaces.py`（+qqlib/workspace.py、bot_agents_template.txt）；`scripts/qqlib/` 公共工具。
+- 删除不再被引用的 `check.mjs`、`kaomoji-check.mjs`、`doctor.mjs`；`logs.mjs`、`bangumi-import.mjs`、`init-workspaces.mjs` 保留兼容转发器/必要 helper 导出；`validate-seed.mjs`、`session-dump.mjs`、`dev/echo.mjs` 保留 JS（DSH Session 校验、Node zstd、QQRuntime 强耦合）；DSH 插件入口 `index.js`/`src/**` 与 `deploy/ecosystem.config.cjs` 仍为 JS。
+- `package.json` scripts 指向新 Python 入口；`npm test` 桥接运行 Python unittest（16 项）；新增 `scripts/README.md` 迁移对照/保留理由/兼容入口说明。根 README 同步更新运行前置与命令。
+
+### 回归
+- Go：177 个 Test 函数，`go test ./...`、`go test -race ./...`、`go vet ./...`、`gofmt` 通过。
+- Node：`npm run check` 通过；`npm test` 157 项（156 pass、1 个平台跳过）；Python CLI unittest 16 项通过。
