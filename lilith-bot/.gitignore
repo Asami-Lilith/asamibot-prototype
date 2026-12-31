@@ -7,7 +7,7 @@ config.json
 /dist/
 
 # local binaries / test artifacts
-lilith-bot
+/lilith-bot
 *.test
 *.out
 coverage.txt
