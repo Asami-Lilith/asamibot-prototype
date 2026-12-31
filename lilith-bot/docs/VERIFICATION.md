@@ -122,5 +122,20 @@ LIVE_TOOL_OK finish=tool_calls tool_calls=1 names=[get_weather] args={"city": "�
   - gm: `persona=zhao-yuxuan skillFile=true`、`tts=mode=design maxChars=200 available=true`、`dragon=designated script=true package=true`、`bangumi db=true`、QQ token ok；
   - `llm ok, reply: ok`、`searxng ok, results: 1`。
   切换后 `/healthz`：两个 bot 均 `ready:true, inbox:0`，go RSS 约 22 MB（两网关）；旧 dsh-qq（当时）已停。LILI 的真实群消息在 16:18–17:22 之间由 Go 成功处理（日志 runtime.turn：ambient、final_sent=true / 沉默），随后 GM 接入，当前共 2 个 bot 在线。
-- **未在真实链路验证项**：DSH 0.4 下的 QQ 会话 seed 创建/回复（无第三个测试 bot；通过 Node 单测模拟 DSH 0.4 API 与宿主加载 smoke 验证）；GM 的实时 QQ 消息往返/龙图生成（等待真实消息或手动触发，工具门控与配置已通过 doctor/单测）。
+- **未在真实链路验证项**：DSH 0.4 下的 QQ 会话 seed 创建/回复（无第三个测试 bot；通过 Node 单测模拟 DSH 0.4 API 与宿主加载 smoke 验证）；GM 通过 QQ 消息触发的实时回合（人设/工具门控/配置已通过 doctor、单测与后端 probe；等待真实消息）。
+- **后端口径补充**：GM 设计音色 TTS 与龙图生成器在服务器已完成实际调用（见 §7）。
 - **DSH 回滚注意**：升级前备份在 `<user>/backups/`；存储域 v3 不向后兼容，回滚需恢复 `.dsh` + 旧插件 + 旧 Node/DSH。
+
+## 7. 上线后后端实测（服务器，17:50 左右，不向 QQ 发送）
+
+用临时 Go probe（已运行后删除）加载生产 `config.json` 并调用与 bot 相同的 media 服务：
+
+```
+TTS_OK bot=lili mode=clone maxChars=800 bytes=253484 contentType=audio/wav available=true
+TTS_OK bot=gm mode=design maxChars=200 bytes=299564 contentType=audio/wav available=true
+DRAGON_OK bot=gm bytes=23351 file=<generated>.png
+```
+
+- per-bot TTS：LILI 克隆参考音色、GM 设计音色均真实合成成功（MIMO API、WAV 有效）；200/800 字预算按 bot 生效。
+- GM 龙图：通过 `dragon.botId=gm`、`scripts/dragon-gen.py`、外部 `qq_agent_extras` 包与 venv 真实生成了 PNG（写入 GM 的 `tmp/dragon/`）。LILI 因不是 `dragon.botId` 不会获得该工具。
+- LILI 真实群消息：02:18–17:22 日志中处理了多条 ambient 消息（最终回复/主动沉默均有，final_sent 正确），证明 Go 网关→去重→会话→LLM→工具→QQ 出站链路已实际工作。

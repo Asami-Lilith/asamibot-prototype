@@ -71,5 +71,6 @@
 ### 修正与其他
 - 记忆卡提示词在入站消息与用户卡头标注 `user_id=<openid>`，让 `memory_update_card(scope=user)` 有明确来源；新增快照断言。
 - 公开仓库准备：persona 文件（`skills/**` 除 README）与内部审计 `docs/audit/` 不提交 GitHub；文档/示例配置去除真实服务器 IP、用户名、appId；部署配置改用环境变量/相对路径。
-- 回归：Go 170 个 Test（全量 `-race` 通过），dsh-qq 146 项；实测 LILI 在切换后处理了多条真实群消息（ambient，成功回复）。
+- 回归：Go 170 个 Test（全量 `-race` 通过），dsh-qq 146 项；实测 LILI 在切换后处理了多条真实群消息（ambient，成功回复）；服务器 probe 实测 per-bot TTS（lili clone 253 KB WAV、gm design 300 KB WAV）与 GM 龙图生成（23 KB PNG）均成功。
+- 回归修复：`TestRuntimeSteerInsertsDuringActiveTurn` 在 `-race` 下偶发读到出站历史尚未落库的竞态改为等待（非产品缺陷）；`-race -count=10` 通过。
 
