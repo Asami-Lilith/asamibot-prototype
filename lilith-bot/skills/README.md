@@ -8,7 +8,7 @@
 ```
 
 - 莉莉丝：`skills/lilith-persona/SKILL.md`
-- GM（赵宇轩风格）：`skills/zhao-yuxuan/SKILL.md`
+- GM 人设：`skills/zhao-yuxuan/SKILL.md`
 
 仓库测试里的 persona 都是临时目录里的小夹具，不依赖真实人设；`internal/style/testdata/rewrite-prompt.md`
 是通用改写模板（不含人设），随仓库提交。

@@ -6,7 +6,7 @@ QQ 机器人「莉莉丝」的 Go 重构版：一个低内存、可交叉编译�
 
 - 语言/部署：Go 1.27，静态二进制（linux/amd64），无 Node 常驻进程、无 CGO、无 DSH 运行时依赖。
 - 会话类型：**群聊 @ / 群聊全量（ambient）/ 单聊 C2C / 频道 @（AT_MESSAGE_CREATE）/ 频道全量（私域）/ 频道私信**。
-- 人设（**仅服务器部署，不进 Git**）：`skills/lilith-persona/SKILL.md`（去 DeepSeek 鱼味版）与 `skills/zhao-yuxuan/SKILL.md`（GM 的赵宇轩风格版）；通用渠道操作手册内嵌在二进制里。
+- 人设（**仅服务器部署，不进 Git**）：`skills/lilith-persona/SKILL.md`（去 DeepSeek 鱼味版）与 `skills/zhao-yuxuan/SKILL.md`（GM 人设版）；通用渠道操作手册内嵌在二进制里。
 - 多 bot 模块化配置：`bots[]` 可分别指定 `persona`、per-bot `tts` 覆盖（如 lili=clone、gm=design/200 字）、`model/reasoning/maxTokens`；`qq_dragon_image` 只对 `dragon.botId` 指定的 bot 暴露；两个 bot 共 22 MB RSS 实测。
 - 记忆卡：每会话 `chat:<conv_key>`、每群成员 `user:<conv_key>:<user_id>`，prompt 注入、工具读写、
   回合结束异步抽取、版本历史；同一套数据通过 `memory-mcp` 暴露给 DSH。
