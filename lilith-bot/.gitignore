@@ -1,0 +1,29 @@
+# runtime secrets & data
+config.json
+*.env
+.env
+/data/
+/runtime/
+/dist/
+
+# local binaries / test artifacts
+lilith-bot
+*.test
+*.out
+coverage.txt
+
+# OS noise
+.DS_Store
+
+# third-party assets that are large or licence-scoped
+bangumi.db
+plugins/*/node_modules/
+plugins/*/venv/
+
+# persona and private character data are deployed to the server only, never published
+skills/**
+!skills/README.md
+# local staging of legacy GM persona / personal data
+legacy/
+gm-persona-src/
+/docs/audit/
