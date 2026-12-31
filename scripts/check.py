@@ -19,7 +19,10 @@ def _js_sources(root="src"):
             for entry in sorted(entries, key=lambda item: item.name):
                 if entry.is_dir(follow_symlinks=False):
                     walk(entry.path)
-                elif entry.is_file(follow_symlinks=False) and entry.name.endswith(".js"):
+                elif (entry.is_file(follow_symlinks=False) and entry.name.endswith(".js")
+                      and not entry.name.startswith("._")):
+                    # Skip macOS AppleDouble resource forks (._*.js): they are
+                    # binary metadata, not JavaScript, and would fail node --check.
                     sources.append(entry.path)
 
     walk(root)

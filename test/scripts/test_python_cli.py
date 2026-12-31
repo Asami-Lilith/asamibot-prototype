@@ -349,6 +349,8 @@ class CheckTests(unittest.TestCase):
             (work / "index.js").write_text("const ok = 1\n", encoding="utf-8")
             (work / "src" / "a.js").write_text("const a = 1\n", encoding="utf-8")
             (work / "src" / "nested" / "b.js").write_text("const b = 2\n", encoding="utf-8")
+            # macOS resource forks copied with tar must not be checked as JS.
+            (work / "src" / "._ghost.js").write_bytes(b"\x00\x05\x16\x07 not javascript")
             ok = run_script("check.py", cwd=tmp, env=env)
             self.assertEqual(ok.returncode, 0, ok.stderr)
             self.assertEqual(ok.stdout, "")
