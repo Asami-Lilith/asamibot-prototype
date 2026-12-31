@@ -55,7 +55,7 @@
 | `aigengtu.enabled` / `archiveRoot` | true / 空 | 本地归档根（`archive/data.json` 或 `data.json`）；空/缺文件时不可用但启动不失败 |
 | `tts.enabled` / mode / apiKeyEnv / baseUrl / model / refAudioPath / stylePrompt / voiceDesign / voice / maxChars / timeoutMs（可被 `bots[].tts` 局部覆盖，解析见 `Config.BotTTS`） | false / clone / MIMO_API_KEY / `https://api.xiaomimimo.com/v1` / 按 mode / `~/qq_bot/data/voice_ref/lilith_ref.wav` / — / — / — / 800 / 120000 | clone/design/preset；`singing.enabled`/`defaultVoice` 可选；`MIMO_TTS_BASE_URL`/`MIMO_TTS_REF_AUDIO` 环境变量可覆盖；单聊仅申请了 silk，WAV 被拒时降级为 file |
 | `bangumi.enabled` / db / mirrors / timeoutMs / imageCacheDays / tagSimilarity / commandCooldownMs | false / `<botRoot>/bangumi.db` / `https://bgmapi.anibt.net` / 35000 / 30 / 0.6 / 4000 | 只读 SQLite；查询全部带 `s.nsfw=0`；DB 缺失自动不可用；`#角色`/`#抽卡` 命令直答 |
-| `dragon.enabled` / botId / pythonPath / scriptPath / packageSrc / dataDir / timeoutMs | false / — / python3 / — / — / — / 20000 | 外部 Python 包；只传最小 env；`scriptPath` 为空/外部包缺失时不可用；**仅 `botId` 指定的 bot 会获得 `qq_dragon_image` 工具与生成器** |
+| `dragon.enabled` / botId / pythonPath / scriptPath / packageSrc / dataDir / timeoutMs | false / — / python3 / — / — / — / 20000 | 外部 Python 包；只传最小 env；`scriptPath` 为空/外部包缺失时不可用；**启用时 `botId` 必填且必须匹配一个已配置 bot；仅该 bot 会获得 `qq_dragon_image` 工具与生成器（启动校验会拒绝空/不匹配配置）** |
 | `search.baseUrl` / timeoutMs / maxResults / maxFetchChars | `http://127.0.0.1:8888` / 15000 / 5 / 12000 | SearXNG；`web_search`/`web_fetch`/`qq_find_images` 依赖它；SearXNG 为运维配置地址，不走模型 URL 的 SSRF 限制，网页抓取走 safefetch |
 | `style.enabled` / lint / rewrite / maxRewrite / skipTools | true / true / false / — / true | `lint`: 最终文本只做句首套话白名单 sanitize；`rewrite`: 可选一次 LLM 改写（默认关） |
 | `persona.default` / maxChars | `lilith-persona` / 60000 | 每个 bot 的 SKILL 目录名 |

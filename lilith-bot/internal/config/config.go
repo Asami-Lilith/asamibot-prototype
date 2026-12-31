@@ -707,5 +707,22 @@ func (l *Loaded) Validate() error {
 		// cancellation semantics predictable.
 		l.Agent.RequestTimeoutMs = l.Agent.TimeoutMs
 	}
+	if l.Dragon.IsEnabled() {
+		// Dragon generation is a per-bot capability: an empty or unknown botId
+		// must not silently expose the tool/generator to every bot.
+		if strings.TrimSpace(l.Dragon.BotID) == "" {
+			return errors.New("dragon.botId is required when dragon.enabled is true")
+		}
+		matched := false
+		for _, b := range l.Bots {
+			if b.ID == l.Dragon.BotID {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return fmt.Errorf("dragon.botId %q does not match any configured bot", l.Dragon.BotID)
+		}
+	}
 	return nil
 }

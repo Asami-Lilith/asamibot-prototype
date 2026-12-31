@@ -63,7 +63,7 @@ func (a *App) setupExtensions(ctx context.Context) error {
 		}
 		// Dragon is a per-bot capability (old config: dragon.botId = gm). Only
 		// the designated bot gets the generator and the tool.
-		if cfg.Dragon.IsEnabled() && (cfg.Dragon.BotID == "" || cfg.Dragon.BotID == id) {
+		if cfg.Dragon.IsEnabled() && cfg.Dragon.BotID == id {
 			if d, err := media.NewDragon(cfg.Dragon, root, a.log); err != nil {
 				a.log.Warn("media.dragon.init_failed", "bot", id, "err", err)
 			} else {

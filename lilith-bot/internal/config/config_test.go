@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -154,3 +155,23 @@ func TestSecretMissingAndSingleBotEnvDefault(t *testing.T) {
 		t.Fatalf("zero-config bot: %+v", l2.Bots)
 	}
 }
+
+func TestDragonRequiresConfiguredBot(t *testing.T) {
+	mk := func(botID string) *Loaded {
+		c := Defaults()
+		c.Bots = []BotConfig{{ID: "gm", AppID: "1", SecretEnv: "QQ_GM_SECRET"}, {ID: "lili", AppID: "2", SecretEnv: "QQ_LILI_SECRET"}}
+		c.Agent.APIKeyEnv = "OPENCODE_API_KEY"
+		c.Dragon = DragonConfig{Enabled: boolPtr(true), BotID: botID}
+		return &Loaded{Config: c, Env: &Env{File: map[string]string{"QQ_GM_SECRET": "s", "QQ_LILI_SECRET": "s", "OPENCODE_API_KEY": "k"}}}
+	}
+	if err := mk("").Validate(); err == nil || !strings.Contains(err.Error(), "dragon.botId") {
+		t.Fatalf("empty dragon.botId accepted: %v", err)
+	}
+	if err := mk("nobody").Validate(); err == nil || !strings.Contains(err.Error(), "does not match") {
+		t.Fatalf("unknown dragon.botId accepted: %v", err)
+	}
+	if err := mk("gm").Validate(); err != nil {
+		t.Fatalf("valid dragon.botId rejected: %v", err)
+	}
+}
+
