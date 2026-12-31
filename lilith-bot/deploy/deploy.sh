@@ -27,8 +27,9 @@ echo "==> build linux/amd64"
 "$GO" build -trimpath -ldflags "-s -w" -o dist/lilith-bot-linux-amd64 ./cmd/lilith-bot
 REV="$(git rev-parse --short HEAD 2>/dev/null || echo nogit)-$(date -u +%Y%m%d.%H%M%S)"
 tar -czf "dist/lilith-bot-${REV}.tar.gz" -C dist lilith-bot-linux-amd64
-tar -czf "dist/lilith-bot-assets-${REV}.tar.gz" skills deploy/ecosystem.config.cjs deploy/config.example.json README.md docs 2>/dev/null || \
-  tar -czf "dist/lilith-bot-assets-${REV}.tar.gz" skills deploy/ecosystem.config.cjs deploy/config.example.json README.md
+tar -czf "dist/lilith-bot-assets-${REV}.tar.gz" \
+  --exclude='.DS_Store' --exclude='._*' \
+  skills scripts plugins deploy README.md CHANGELOG.md docs
 
 echo "==> upload"
 ssh "$SERVER" "mkdir -p '$TARGET/releases/$REV' '$TARGET/logs'"
@@ -43,16 +44,24 @@ ssh "$SERVER" "set -euo pipefail
   # Atomic binary swap + skills/docs refresh (config.json & data/ live in TARGET and are never overwritten).
   install -m 0755 lilith-bot-linux-amd64 '$TARGET/lilith-bot.new'
   mv -f '$TARGET/lilith-bot.new' '$TARGET/lilith-bot'
-  mkdir -p '$TARGET/skills' '$TARGET/plugins' '$TARGET/data'
+  mkdir -p '$TARGET/skills' '$TARGET/plugins' '$TARGET/scripts' '$TARGET/data' '$TARGET/docs'
   cp -R skills/. '$TARGET/skills/'
+  cp -R scripts/. '$TARGET/scripts/'
+  chmod 0755 '$TARGET/scripts/dragon-gen.py'
+  cp -R plugins/. '$TARGET/plugins/'
   cp -R deploy/. '$TARGET/deploy/'
-  [ -f docs/README.md ] && cp -R docs/. '$TARGET/docs/' || true
+  cp -R docs/. '$TARGET/docs/'
   cp -f README.md '$TARGET/README.md'
+  cp -f CHANGELOG.md '$TARGET/CHANGELOG.md'
   test -f '$TARGET/config.json' || { echo 'ERROR: $TARGET/config.json is missing; copy deploy/config.example.json and edit it before restarting'; exit 1; }
   export PATH=$NODE_BIN_DIR:\$PATH
   '$TARGET/lilith-bot' version
   # _live checks token, LLM and SearXNG without printing secrets.
   '$TARGET/lilith-bot' doctor -config '$TARGET/config.json' -live
+  # ecosystem.config.cjs resolves paths from LILITH_BOT_TARGET (or cwd);
+  # this remote shell is running inside the release directory, so set both.
+  export LILITH_BOT_TARGET='$TARGET'
+  cd '$TARGET'
   PM2_HOME='$PM2_HOME' pm2 startOrRestart '$TARGET/deploy/ecosystem.config.cjs' --update-env
   sleep 3
   PM2_HOME='$PM2_HOME' pm2 list | grep -E 'lilith-bot|dsh-qq' || true
