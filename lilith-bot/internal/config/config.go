@@ -687,6 +687,14 @@ func (l *Loaded) Validate() error {
 		return errors.New("no bots configured and QQ_BOT_APP_ID is unset")
 	}
 	for _, b := range l.Bots {
+		if len(b.TTS) > 0 {
+			// Reject malformed per-bot tts overrides instead of silently falling
+			// back to global values for mistyped fields.
+			var probe TTSConfig
+			if err := json.Unmarshal(b.TTS, &probe); err != nil {
+				return fmt.Errorf("bot %s: invalid tts override: %w", b.ID, err)
+			}
+		}
 		if !b.IsEnabled() {
 			continue
 		}

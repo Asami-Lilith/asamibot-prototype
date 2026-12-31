@@ -14,7 +14,11 @@ func TestBotTTSOverride(t *testing.T) {
 	c.TTS.Mode = "clone"
 	c.TTS.MaxChars = 800
 	c.TTS.RefAudioPath = "/ref/lili.wav"
-	l := &Loaded{Config: c}
+	// Set the nested singing pointer too: unmarshalling a per-bot override into
+	// an existing non-nil pointer would otherwise mutate this global value.
+	c.TTS.Singing.Enabled = boolPtr(true)
+	c.TTS.Singing.DefaultVoice = "冰糖"
+	l := &Loaded{Config: c, Env: &Env{File: map[string]string{}}}
 	base := l.BotTTS(BotConfig{ID: "lili"})
 	if base.Mode != "clone" || base.MaxChars != 800 || !base.IsEnabled() {
 		t.Fatalf("base tts: %+v", base)
@@ -26,6 +30,17 @@ func TestBotTTSOverride(t *testing.T) {
 	if gm.BaseURL == "" || gm.APIKeyEnv == "" || gm.Singing.Enabled == nil || !*gm.Singing.Enabled || gm.Singing.DefaultVoice != "冰糖" {
 		t.Fatalf("gm tts inherited fields/ singing: %+v", gm)
 	}
+	// A per-bot singing.enabled=false must not flip the global nested pointer.
+	if l.TTS.Singing.Enabled == nil || !*l.TTS.Singing.Enabled {
+		t.Fatal("global singing.enabled mutated by bot override")
+	}
+	quiet := l.BotTTS(BotConfig{ID: "gm2", TTS: json.RawMessage(`{"singing":{"enabled":false,"defaultVoice":"茉莉"}}`)})
+	if quiet.Singing.Enabled == nil || *quiet.Singing.Enabled || quiet.Singing.DefaultVoice != "茉莉" {
+		t.Fatalf("gm2 singing override: %+v", quiet.Singing)
+	}
+	if l.TTS.Singing.Enabled == nil || !*l.TTS.Singing.Enabled || l.TTS.Singing.DefaultVoice != "冰糖" {
+		t.Fatalf("global singing mutated by second override: %+v", l.TTS.Singing)
+	}
 	// A bot override with enabled=false disables only that bot.
 	off := l.BotTTS(BotConfig{ID: "x", TTS: json.RawMessage(`{"enabled":false}`)})
 	if off.IsEnabled() {
@@ -33,6 +48,21 @@ func TestBotTTSOverride(t *testing.T) {
 	}
 	if !base.IsEnabled() {
 		t.Fatal("global tts mutated by bot override")
+	}
+}
+
+func TestInvalidPerBotTTSRejected(t *testing.T) {
+	l := &Loaded{Config: Defaults()}
+	l.Bots = []BotConfig{{ID: "gm", AppID: "1", SecretEnv: "QQ_GM_SECRET", TTS: json.RawMessage(`{"enabled":true,"maxChars":"200"}`)}}
+	l.Agent.APIKeyEnv = "TEST_AI_KEY_X"
+	l.Env = &Env{File: map[string]string{"QQ_GM_SECRET": "s", "TEST_AI_KEY_X": "k"}}
+	if err := l.Validate(); err == nil || !strings.Contains(err.Error(), "invalid tts override") {
+		t.Fatalf("invalid per-bot tts accepted: %v", err)
+	}
+	// null/absent overrides are valid.
+	l.Bots[0].TTS = json.RawMessage(`null`)
+	if err := l.Validate(); err != nil {
+		t.Fatalf("null tts override rejected: %v", err)
 	}
 }
 
@@ -174,4 +204,3 @@ func TestDragonRequiresConfiguredBot(t *testing.T) {
 		t.Fatalf("valid dragon.botId rejected: %v", err)
 	}
 }
-
