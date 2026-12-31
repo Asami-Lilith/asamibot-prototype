@@ -29,16 +29,16 @@
     }
   },
   "scripts": {
-    "check": "node scripts/check.mjs",
+    "check": "python3 scripts/check.py",
     "echo": "node dev/echo.mjs",
-    "init": "node scripts/init-workspaces.mjs",
+    "init": "python3 scripts/init_workspaces.py",
     "test": "node --test",
     "validate-seed": "node scripts/validate-seed.mjs",
-    "kaomoji:check": "node scripts/kaomoji-check.mjs",
+    "kaomoji:check": "python3 scripts/kaomoji_check.py",
     "sessions": "node scripts/session-dump.mjs",
     "deploy": "bash deploy/deploy.sh",
-    "doctor": "node scripts/doctor.mjs",
-    "logs": "node scripts/logs.mjs"
+    "doctor": "python3 scripts/doctor.py",
+    "logs": "python3 scripts/logs.py"
   },
   "engines": {
     "node": "^24.22.3 || >=26.13.1",
