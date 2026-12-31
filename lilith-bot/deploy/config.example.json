@@ -1,0 +1,149 @@
+{
+  "_doc": [
+    "Lilith Go bot — production-shaped configuration. Copy to config.json on the server and edit paths.",
+    "Secrets stay in envFile (KEY=VALUE), never in this file. For lili the default secretEnv is QQ_LILI_SECRET.",
+    "Requires advanced/privileged intents only when you enable gateway.guildDM / guildAllMessages / guildLifecycle / interactions."
+  ],
+  "mode": "agent",
+  "dataDir": "/home/<user>/lilith-bot/data",
+  "envFile": "/home/<user>/.dsh/.env",
+  "skillsDir": "/home/<user>/lilith-bot/skills",
+  "bots": [
+    {
+      "id": "lili",
+      "name": "莉莉丝",
+      "appId": "<qq-bot-app-id>",
+      "secretEnv": "QQ_LILI_SECRET",
+      "enabled": true
+    }
+  ],
+  "agent": {
+    "provider": "opencode-go",
+    "baseURL": "https://opencode.ai/zen/go/v1",
+    "apiKeyEnv": "OPENCODE_API_KEY",
+    "model": "deepseek-v4.1-flash",
+    "maxTokens": 5000,
+    "timeoutMs": 240000,
+    "requestTimeoutMs": 120000,
+    "reasoningEffort": "high",
+    "maxSteps": 8,
+    "maxSteerRestarts": 3,
+    "maxToolResultChars": 6000,
+    "contextWindow": 262144,
+    "stream": true,
+    "userAgent": "opencode/1.0",
+    "sessionHeader": "x-opencode-session",
+    "retryMax": 3,
+    "qualityRetry": 1,
+    "injectVision": true,
+    "maxVisionImages": 4,
+    "maxVisionBytes": 5242880
+  },
+  "history": { "injectMaxChars": 180000, "maxMessages": 400, "mirrorJsonl": true },
+  "images": {
+    "maxBytesPerChat": 104857600,
+    "maxAgeDays": 30,
+    "cacheMaxBytes": 209715200,
+    "cacheMaxAgeDays": 7,
+    "maxBytes": 20971520,
+    "downloadTimeoutMs": 30000,
+    "pruneIntervalMinutes": 60
+  },
+  "outbound": {
+    "textChunkChars": 2000,
+    "markdownChunkChars": 3000,
+    "maxChunks": 5,
+    "pendingContinue": true,
+    "activeFallback": true,
+    "minSendIntervalMs": 0
+  },
+  "ambient": {
+    "enabled": true,
+    "batchMs": 2500,
+    "minIntervalMs": 15000,
+    "maxPerMinute": 4,
+    "maxMessages": 20,
+    "dropOnLimit": false,
+    "channels": true
+  },
+  "rest": { "enabled": true, "adminOpenIds": [], "maxBacklog": 50 },
+  "commands": { "enabled": true, "auto": true },
+  "markdown": { "enabled": true, "images": true },
+  "stickers": { "enabled": true, "minCount": 2, "maxCount": 200, "maxBytes": 209715200, "maxAgeDays": 90 },
+  "kaomoji": { "enabled": true },
+  "aigengtu": { "enabled": true, "archiveRoot": "/home/<user>/aigengtu_deepseek_archive" },
+  "tts": {
+    "enabled": true,
+    "mode": "clone",
+    "apiKeyEnv": "MIMO_API_KEY",
+    "baseUrl": "https://api.xiaomimimo.com/v1",
+    "model": "mimo-v2.5-tts-voiceclone",
+    "refAudioPath": "/home/<user>/qq_bot/data/voice_ref/lilith_ref.wav",
+    "stylePrompt": "",
+    "maxChars": 800,
+    "timeoutMs": 120000
+  },
+  "bangumi": {
+    "enabled": true,
+    "db": "/home/<user>/bangumi/bangumi.db",
+    "mirrors": ["https://bgmapi.anibt.net"],
+    "timeoutMs": 35000,
+    "imageCacheDays": 30,
+    "tagSimilarity": 0.6,
+    "commandCooldownMs": 4000
+  },
+  "dragon": { "enabled": false },
+  "search": { "baseUrl": "http://127.0.0.1:8888", "timeoutMs": 15000, "maxResults": 5, "maxFetchChars": 12000 },
+  "style": { "enabled": true, "lint": true, "rewrite": false, "maxRewrite": 180 },
+  "persona": { "default": "lilith-persona", "maxChars": 60000 },
+  "memory": {
+    "enabled": true,
+    "budgetChars": 2500,
+    "chatCardChars": 1200,
+    "userCardChars": 600,
+    "autoUpdate": true,
+    "updateEveryTurns": 2,
+    "updateRecentMessages": 24,
+    "updateTimeoutMs": 60000,
+    "updateMaxTokens": 1600,
+    "updateReasoningEffort": "low",
+    "maxCards": 500,
+    "searchLimit": 8
+  },
+  "plugins": {
+    "enabled": true,
+    "dir": "/home/<user>/lilith-bot/plugins",
+    "watchIntervalMs": 2500,
+    "callTimeoutMs": 30000,
+    "startTimeoutMs": 15000,
+    "maxRestarts": 3
+  },
+  "tools": { "hotReloadMs": 1500 },
+  "gateway": {
+    "apiBase": "https://api.sgroup.qq.com",
+    "tokenURL": "https://bots.qq.com/app/getAppAccessToken",
+    "guildDM": false,
+    "guildAllMessages": false,
+    "guildLifecycle": false,
+    "interactions": false,
+    "reconnectMinMs": 1000,
+    "reconnectMaxMs": 30000,
+    "tokenRefreshMarginSec": 60,
+    "tokenTimeoutMs": 20000,
+    "sendTimeoutMs": 30000
+  },
+  "admin": { "enabled": true, "listen": "127.0.0.1:15420", "pprof": true },
+  "logging": {
+    "level": "info",
+    "dir": "/home/<user>/lilith-bot/data/logs",
+    "file": "lilith-bot.log",
+    "maxBytes": 33554432,
+    "maxBackups": 5,
+    "console": true,
+    "consoleFormat": "json",
+    "logContent": false,
+    "maxLineChars": 4000,
+    "queueSize": 8192,
+    "async": true
+  }
+}
