@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -39,6 +40,8 @@ type rtHarness struct {
 	llmReqs []gateReq
 	llmHook func(w http.ResponseWriter, r *http.Request, req gateReq, n int)
 	qqReqs  []map[string]any
+	qqPaths []string
+	qqHook  func(path string, body map[string]any) (status int, response string, handled bool)
 	mu      sync.Mutex
 	llmSrv  *httptest.Server
 	qqSrv   *httptest.Server
@@ -59,15 +62,38 @@ func (h *rtHarness) llmRequests() []gateReq {
 }
 
 func (h *rtHarness) addQQ(body map[string]any) {
+	h.addQQPath("", body)
+}
+
+func (h *rtHarness) addQQPath(path string, body map[string]any) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.qqReqs = append(h.qqReqs, body)
+	h.qqPaths = append(h.qqPaths, path)
 }
 
 func (h *rtHarness) qqRequests() []map[string]any {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return append([]map[string]any(nil), h.qqReqs...)
+}
+
+func (h *rtHarness) qqMessageRequests() []map[string]any {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []map[string]any
+	for i, body := range h.qqReqs {
+		if i < len(h.qqPaths) && strings.HasSuffix(h.qqPaths[i], "/messages") {
+			out = append(out, body)
+		}
+	}
+	return out
+}
+
+func (h *rtHarness) setQQHook(fn func(path string, body map[string]any) (status int, response string, handled bool)) {
+	h.mu.Lock()
+	h.qqHook = fn
+	h.mu.Unlock()
 }
 
 func newRtHarness(t *testing.T, mode string, llmHook func(w http.ResponseWriter, r *http.Request, req gateReq, n int)) *rtHarness {
@@ -106,7 +132,23 @@ func newRtHarness(t *testing.T, mode string, llmHook func(w http.ResponseWriter,
 		raw, _ := io.ReadAll(r.Body)
 		var body map[string]any
 		_ = json.Unmarshal(raw, &body)
-		h.addQQ(body)
+		h.mu.Lock()
+		hook := h.qqHook
+		h.mu.Unlock()
+		if hook != nil {
+			if status, response, handled := hook(r.URL.Path, body); handled {
+				if status == 0 {
+					status = http.StatusInternalServerError
+				}
+				if strings.HasSuffix(r.URL.Path, "/files") && status >= 400 {
+					w.Header().Set("Content-Type", "application/json")
+				}
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte(response))
+				return
+			}
+		}
+		h.addQQPath(r.URL.Path, body)
 		if strings.HasSuffix(r.URL.Path, "/files") {
 			_, _ = w.Write([]byte(`{"file_info":"FI","ttl":300}`))
 			return
@@ -528,6 +570,360 @@ func TestMemoryCardsInjectedInPrompt(t *testing.T) {
 	if strings.Contains(s, "别人的私密偏好") {
 		t.Fatalf("another user's card leaked into prompt:\n%s", s)
 	}
+}
+
+func TestArcadeMenuDedupAndPassiveFields(t *testing.T) {
+	h := newRtHarness(t, "agent", nil)
+	h.start(t)
+	ev := groupEvent{
+		ID: "arc-menu", Content: "#游乐场", User: "SECRET-MENU-USER", Name: "Alice", Group: "g-menu",
+	}
+	if err := h.sendGroup(ev); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, 3*time.Second, "arcade menu reply", func() bool { return len(h.qqMessageRequests()) >= 1 })
+	reqs := h.qqMessageRequests()
+	if len(reqs) != 1 {
+		t.Fatalf("menu replies: %+v", reqs)
+	}
+	content, _ := reqs[0]["content"].(string)
+	if !strings.Contains(content, "【游乐场】") || !strings.Contains(content, "灯阵") || !strings.Contains(content, "下一步") {
+		t.Fatalf("menu content: %q", content)
+	}
+	if strings.Contains(content, "SECRET-MENU-USER") {
+		t.Fatalf("menu leaked raw user id: %q", content)
+	}
+	if reqs[0]["msg_id"] != "arc-menu" || reqs[0]["msg_seq"].(float64) != 1 || reqs[0]["msg_type"].(float64) != 0 {
+		t.Fatalf("menu passive routing: %+v", reqs[0])
+	}
+	if n := len(h.llmRequests()); n != 0 {
+		t.Fatalf("menu called LLM %d times", n)
+	}
+	// Gateway-level dedup must not run the command twice.
+	if err := h.sendGroup(ev); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(120 * time.Millisecond)
+	if len(h.qqMessageRequests()) != 1 || len(h.llmRequests()) != 0 {
+		t.Fatalf("duplicate menu ran again: qq=%d llm=%d", len(h.qqMessageRequests()), len(h.llmRequests()))
+	}
+	// Another conversation gets its own passive reply and no model call.
+	if err := h.sendGroup(groupEvent{
+		ID: "arc-help-g2", Content: "#游戏帮助", User: "SECRET-HELP-USER", Group: "g-help",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, 3*time.Second, "arcade help reply", func() bool { return len(h.qqMessageRequests()) >= 2 })
+	reqs = h.qqMessageRequests()
+	help, _ := reqs[1]["content"].(string)
+	if !strings.Contains(help, "【游戏帮助】") || !strings.Contains(help, "下一步") {
+		t.Fatalf("help content: %q", help)
+	}
+	if reqs[1]["msg_id"] != "arc-help-g2" || reqs[1]["msg_seq"].(float64) != 1 {
+		t.Fatalf("help passive routing: %+v", reqs[1])
+	}
+	if n := len(h.llmRequests()); n != 0 {
+		t.Fatalf("help called LLM %d times", n)
+	}
+	waitFor(t, 2*time.Second, "arcade menu inbox drained", func() bool {
+		n, _ := h.store.InboxCount(context.Background())
+		return n == 0
+	})
+}
+
+func TestArcadeImageSuccessUsesPassiveSequenceAndFinal(t *testing.T) {
+	h := newRtHarness(t, "agent", nil)
+	h.start(t)
+	ev := groupEvent{
+		ID: "arc-img-ok", Content: "#像素岛 潮声测试", User: "SECRET-IMG-USER", Group: "g-img-ok",
+	}
+	if err := h.sendGroup(ev); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, 5*time.Second, "arcade image and caption", func() bool {
+		return len(h.qqMessageRequests()) >= 2
+	})
+	reqs := h.qqMessageRequests()
+	if len(reqs) != 2 {
+		t.Fatalf("image result messages: %+v", reqs)
+	}
+	media, caption := reqs[0], reqs[1]
+	if media["msg_id"] != "arc-img-ok" || media["msg_seq"].(float64) != 1 || media["msg_type"].(float64) != 7 {
+		t.Fatalf("image payload: %+v", media)
+	}
+	mediaInfo, _ := media["media"].(map[string]any)
+	if mediaInfo["file_info"] != "FI" {
+		t.Fatalf("media file_info: %+v", media)
+	}
+	text, _ := caption["content"].(string)
+	if caption["msg_id"] != "arc-img-ok" || caption["msg_seq"].(float64) != 2 ||
+		caption["msg_type"].(float64) != 0 || !strings.Contains(text, "下一步") {
+		t.Fatalf("caption payload: %+v", caption)
+	}
+	if strings.Contains(text, "SECRET-IMG-USER") {
+		t.Fatalf("image caption leaked raw user id: %q", text)
+	}
+	if n, _ := h.store.PassiveCount(context.Background(), "arc-img-ok"); n != 2 {
+		t.Fatalf("passive count after image result = %d, want 2", n)
+	}
+	trigger := model.DedupKeyForMessage("b", "arc-img-ok", "")
+	waitFor(t, 2*time.Second, "image terminal history", func() bool {
+		ok, _ := h.store.HasTerminalAnswer(context.Background(), trigger)
+		return ok
+	})
+	if n := len(h.llmRequests()); n != 0 {
+		t.Fatalf("image command called LLM %d times", n)
+	}
+	if err := h.sendGroup(ev); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(120 * time.Millisecond)
+	if len(h.qqMessageRequests()) != 2 || len(h.llmRequests()) != 0 {
+		t.Fatalf("duplicate image command ran again: qq=%d llm=%d", len(h.qqMessageRequests()), len(h.llmRequests()))
+	}
+}
+
+func TestArcadeImageFailureFallsBackToSinglePassiveText(t *testing.T) {
+	h := newRtHarness(t, "agent", nil)
+	var uploads atomic.Int32
+	h.setQQHook(func(path string, body map[string]any) (int, string, bool) {
+		if strings.HasSuffix(path, "/files") {
+			uploads.Add(1)
+			return http.StatusBadRequest, `{"err_code":10000,"message":"upload rejected"}`, true
+		}
+		return 0, "", false
+	})
+	h.start(t)
+	ev := groupEvent{
+		ID: "arc-img-fail", Content: "#星图 潮声失败", User: "SECRET-FAIL-USER", Group: "g-img-fail",
+	}
+	if err := h.sendGroup(ev); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, 5*time.Second, "arcade image fallback", func() bool {
+		return len(h.qqMessageRequests()) >= 1
+	})
+	reqs := h.qqMessageRequests()
+	if len(reqs) != 1 {
+		t.Fatalf("fallback should send exactly one message: %+v", reqs)
+	}
+	text, _ := reqs[0]["content"].(string)
+	if text == "" || !strings.Contains(text, "下一步") || strings.Contains(text, "SECRET-FAIL-USER") {
+		t.Fatalf("fallback text: %q", text)
+	}
+	if reqs[0]["msg_id"] != "arc-img-fail" || reqs[0]["msg_seq"].(float64) != 1 || reqs[0]["msg_type"].(float64) != 0 {
+		t.Fatalf("fallback routing: %+v", reqs[0])
+	}
+	if uploads.Load() != 1 {
+		t.Fatalf("expected one failed upload attempt, got %d", uploads.Load())
+	}
+	if n, _ := h.store.PassiveCount(context.Background(), "arc-img-fail"); n != 1 {
+		t.Fatalf("failed upload consumed passive replies: %d", n)
+	}
+	trigger := model.DedupKeyForMessage("b", "arc-img-fail", "")
+	waitFor(t, 2*time.Second, "fallback terminal history", func() bool {
+		ok, _ := h.store.HasTerminalAnswer(context.Background(), trigger)
+		return ok
+	})
+	if n := len(h.llmRequests()); n != 0 {
+		t.Fatalf("failed image command called LLM %d times", n)
+	}
+	time.Sleep(120 * time.Millisecond)
+	if len(h.qqMessageRequests()) != 1 {
+		t.Fatalf("fallback duplicated: %+v", h.qqMessageRequests())
+	}
+}
+
+func TestArcadeSwitchesAndDisabledModules(t *testing.T) {
+	// The legacy commands.enabled switch still gates arcade commands.
+	off := newRtHarness(t, "agent", nil)
+	off.cfg.Commands.Enabled = false
+	off.start(t)
+	if err := off.sendGroup(groupEvent{ID: "arc-off", Content: "#游乐场", Group: "g-off"}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, 3*time.Second, "normal LLM reply when commands disabled", func() bool {
+		return len(off.llmRequests()) == 1 && len(off.qqMessageRequests()) == 1
+	})
+	if got, _ := off.qqMessageRequests()[0]["content"].(string); got != "收到。" {
+		t.Fatalf("commands disabled should use normal turn, got %q", got)
+	}
+
+	// A disabled module is handled by arcade and excluded from the menu.
+	part := newRtHarness(t, "agent", nil)
+	part.cfg.Commands.ArcadeDisabled = []string{"lantern"}
+	part.start(t)
+	if err := part.sendGroup(groupEvent{ID: "arc-lantern-off", Content: "#灯阵", Group: "g-part"}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, 3*time.Second, "disabled lantern reply", func() bool {
+		return len(part.qqMessageRequests()) >= 1
+	})
+	disabledText, _ := part.qqMessageRequests()[0]["content"].(string)
+	if !strings.Contains(disabledText, "暂未开放") || !strings.Contains(disabledText, "下一步") {
+		t.Fatalf("disabled lantern text: %q", disabledText)
+	}
+	if err := part.sendGroup(groupEvent{ID: "arc-menu-filtered", Content: "#游乐场", Group: "g-part"}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, 3*time.Second, "filtered menu reply", func() bool {
+		return len(part.qqMessageRequests()) >= 2
+	})
+	menu, _ := part.qqMessageRequests()[1]["content"].(string)
+	if !strings.Contains(menu, "破译") || strings.Contains(menu, "灯阵") {
+		t.Fatalf("menu ignored disabled lantern: %q", menu)
+	}
+	if n := len(part.llmRequests()); n != 0 {
+		t.Fatalf("disabled module called LLM %d times", n)
+	}
+
+	// "all" pauses the arcade without falling through to the model.
+	all := newRtHarness(t, "agent", nil)
+	all.cfg.Commands.ArcadeDisabled = []string{"all"}
+	all.start(t)
+	_ = all.sendGroup(groupEvent{ID: "arc-all-menu", Content: "#游乐场", Group: "g-all"})
+	_ = all.sendGroup(groupEvent{ID: "arc-all-vault", Content: "#破译 0123", Group: "g-all"})
+	waitFor(t, 3*time.Second, "all disabled replies", func() bool {
+		return len(all.qqMessageRequests()) >= 2
+	})
+	reqs := all.qqMessageRequests()
+	first, _ := reqs[0]["content"].(string)
+	second, _ := reqs[1]["content"].(string)
+	if !strings.Contains(first, "暂停开放") || !strings.Contains(second, "暂未开放") {
+		t.Fatalf("all-disabled replies: %q | %q", first, second)
+	}
+	if n := len(all.llmRequests()); n != 0 {
+		t.Fatalf("all-disabled called LLM %d times", n)
+	}
+}
+
+func TestArcadeChatStateIsolation(t *testing.T) {
+	h := newRtHarness(t, "agent", nil)
+	h.start(t)
+	user := "SECRET-SHARED-USER"
+	_ = h.sendGroup(groupEvent{ID: "iso-g1-move", Content: "#灯阵 11", User: user, Group: "g-iso-a"})
+	waitFor(t, 3*time.Second, "first group lantern move", func() bool { return len(h.qqMessageRequests()) >= 1 })
+	_ = h.sendGroup(groupEvent{ID: "iso-g1-status", Content: "#灯阵", User: user, Group: "g-iso-a"})
+	waitFor(t, 3*time.Second, "first group lantern status", func() bool { return len(h.qqMessageRequests()) >= 2 })
+	_ = h.sendGroup(groupEvent{ID: "iso-g2-status", Content: "#灯阵", User: user, Group: "g-iso-b"})
+	waitFor(t, 3*time.Second, "other group lantern status", func() bool { return len(h.qqMessageRequests()) >= 3 })
+	reqs := h.qqMessageRequests()
+	progress, _ := reqs[1]["content"].(string)
+	other, _ := reqs[2]["content"].(string)
+	if !strings.Contains(progress, "1 步") || strings.Contains(progress, "0 步") {
+		t.Fatalf("same chat did not retain progress: %q", progress)
+	}
+	if !strings.Contains(other, "0 步") || !strings.Contains(other, "下一步") {
+		t.Fatalf("other chat inherited shared state: %q", other)
+	}
+	for _, req := range reqs {
+		if content, _ := req["content"].(string); strings.Contains(content, user) {
+			t.Fatalf("reply leaked raw user id: %q", content)
+		}
+	}
+	if n := len(h.llmRequests()); n != 0 {
+		t.Fatalf("arcade state test called LLM %d times", n)
+	}
+}
+
+func TestArcadeObserveAmbientAndRestDoNotTrigger(t *testing.T) {
+	// Observe stores the command but never replies or calls the model.
+	obs := newRtHarness(t, "observe", nil)
+	obs.start(t)
+	_ = obs.sendGroup(groupEvent{ID: "obs-arc", Content: "#游乐场", Group: "g-obs"})
+	waitFor(t, 2*time.Second, "observe arcade stored", func() bool {
+		hist, _ := obs.store.RecentHistory(context.Background(), "b|group|g-obs", 10)
+		return len(hist) == 1
+	})
+	time.Sleep(100 * time.Millisecond)
+	if len(obs.qqMessageRequests()) != 0 || len(obs.llmRequests()) != 0 {
+		t.Fatalf("observe replied to arcade: qq=%d llm=%d", len(obs.qqMessageRequests()), len(obs.llmRequests()))
+	}
+	if n, _ := obs.store.InboxCount(context.Background()); n != 0 {
+		t.Fatalf("observe arcade left inbox rows: %d", n)
+	}
+
+	// Non-@ group chatter cannot invoke arcade or wake the model.
+	amb := newRtHarness(t, "agent", nil)
+	amb.start(t)
+	_ = amb.sendGroup(groupEvent{
+		ID: "amb-arc", Type: "GROUP_MESSAGE_CREATE", Content: "#游乐场", Group: "g-amb",
+	})
+	waitFor(t, 2*time.Second, "ambient arcade stored", func() bool {
+		hist, _ := amb.store.RecentHistory(context.Background(), "b|group|g-amb", 10)
+		return len(hist) == 1
+	})
+	time.Sleep(120 * time.Millisecond)
+	if len(amb.qqMessageRequests()) != 0 || len(amb.llmRequests()) != 0 {
+		t.Fatalf("ambient arcade triggered: qq=%d llm=%d", len(amb.qqMessageRequests()), len(amb.llmRequests()))
+	}
+
+	// While resting, the command is backlogged rather than executed.
+	rest := newRtHarness(t, "agent", nil)
+	rest.start(t)
+	_ = rest.sendGroup(groupEvent{ID: "rest-open", Content: "#rest", Group: "g-rest-arc"})
+	waitFor(t, 2*time.Second, "rest acknowledgement", func() bool {
+		return len(rest.qqMessageRequests()) == 1
+	})
+	_ = rest.sendGroup(groupEvent{ID: "rest-arc", Content: "#游乐场", Group: "g-rest-arc"})
+	waitFor(t, 2*time.Second, "rest arcade backlogged", func() bool {
+		hist, _ := rest.store.RecentHistory(context.Background(), "b|group|g-rest-arc", 10)
+		return len(hist) >= 3
+	})
+	time.Sleep(120 * time.Millisecond)
+	if len(rest.qqMessageRequests()) != 1 || len(rest.llmRequests()) != 0 {
+		t.Fatalf("rest executed arcade: qq=%d llm=%d", len(rest.qqMessageRequests()), len(rest.llmRequests()))
+	}
+}
+
+func TestArcadeCommandInsertedDuringTurnIsNotSteered(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	h := newRtHarness(t, "agent", func(w http.ResponseWriter, r *http.Request, req gateReq, n int) {
+		if n == 1 {
+			once.Do(func() { close(started) })
+			select {
+			case <-release:
+			case <-r.Context().Done():
+				return
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{
+			"finish_reason": "stop", "message": map[string]any{"role": "assistant", "content": "普通回复。"},
+		}}})
+	})
+	h.start(t)
+	if err := h.sendGroup(groupEvent{ID: "turn-normal", Content: "聊一句", Group: "g-turn"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("normal turn did not start")
+	}
+	if err := h.sendGroup(groupEvent{ID: "turn-arc", Content: "#游乐场", Group: "g-turn"}); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	waitFor(t, 5*time.Second, "normal reply and deferred arcade reply", func() bool {
+		return len(h.qqMessageRequests()) >= 2
+	})
+	reqs := h.qqMessageRequests()
+	if got, _ := reqs[0]["content"].(string); got != "普通回复。" {
+		t.Fatalf("normal reply: %+v", reqs[0])
+	}
+	if menu, _ := reqs[1]["content"].(string); !strings.Contains(menu, "【游乐场】") {
+		t.Fatalf("deferred arcade reply: %+v", reqs[1])
+	}
+	if n := len(h.llmRequests()); n != 1 {
+		t.Fatalf("inserted arcade command caused %d LLM calls", n)
+	}
+	waitFor(t, 2*time.Second, "inserted arcade inbox drained", func() bool {
+		n, _ := h.store.InboxCount(context.Background())
+		return n == 0
+	})
 }
 
 func boolPtr(b bool) *bool { return &b }

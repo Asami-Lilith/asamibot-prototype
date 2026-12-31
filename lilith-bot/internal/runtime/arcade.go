@@ -1,0 +1,124 @@
+package runtime
+
+import (
+	"strings"
+	"time"
+
+	"lilith-bot/internal/arcade"
+	"lilith-bot/internal/config"
+	"lilith-bot/internal/model"
+	"lilith-bot/internal/outbound"
+)
+
+const (
+	arcadeImageFailureText = "图片没发出来，回复「#游乐场」重新选一局。"
+	arcadeEmptyResultText  = "这局没有返回结果，回复「#游乐场」重新选一局。"
+	arcadeEngineErrorText  = "游戏暂时没响应，回复「#游乐场」再试一次。"
+)
+
+func (a *actor) classifyInbound(in *model.Inbound) command {
+	if in == nil || a.m == nil || a.m.cfg == nil {
+		return cmdNone
+	}
+	if cmd := classify(in.Content, a.m.cfg.Commands.Enabled, a.m.cfg.Rest.IsEnabled()); cmd != cmdNone {
+		return cmd
+	}
+	if !arcadeCommandAllowed(a.m.cfg, in) {
+		return cmdNone
+	}
+	if arcade.Match(strings.TrimSpace(in.Content)) {
+		return cmdArcade
+	}
+	return cmdNone
+}
+
+func arcadeCommandAllowed(cfg *config.Loaded, in *model.Inbound) bool {
+	if cfg == nil || in == nil || !cfg.Commands.Enabled || cfg.Mode == "observe" || in.Ambient {
+		return false
+	}
+	return strings.TrimSpace(in.Content) != ""
+}
+
+func (a *actor) handleArcade(it *item) {
+	if a == nil || it == nil || it.in == nil || a.m == nil || a.m.cfg == nil || a.b == nil || a.b.Store == nil || a.b.Sender == nil {
+		if a != nil && a.m != nil && a.m.log != nil {
+			bot := ""
+			if a.b != nil {
+				bot = a.b.ID
+			}
+			a.m.log.Error("runtime.arcade.unavailable", "bot", bot)
+		}
+		return
+	}
+	in := it.in
+	disabled := append([]string(nil), a.m.cfg.Commands.ArcadeDisabled...)
+	res, err := arcade.Handle(a.ctx, a.b.Store, disabled, a.b.ID, a.conv.Key(), in.AuthorID, in.DedupKey, in.Content, time.Now())
+	if err != nil {
+		a.m.log.Warn("runtime.arcade.failed", "bot", a.b.ID, "conv", a.conv.Key(), "key", in.DedupKey, "err", err)
+		if sendErr := a.sendArcadeText(in, arcadeEngineErrorText); sendErr != nil {
+			a.m.log.Warn("runtime.arcade.error_reply_failed", "bot", a.b.ID, "conv", a.conv.Key(), "err", sendErr)
+		}
+		return
+	}
+	a.sendArcadeResult(in, res)
+}
+
+func (a *actor) sendArcadeResult(in *model.Inbound, res arcade.Result) {
+	text := strings.TrimSpace(res.Text)
+	if len(res.PNG) == 0 {
+		if text == "" {
+			text = arcadeEmptyResultText
+		}
+		if err := a.sendArcadeText(in, text); err != nil {
+			a.m.log.Warn("runtime.arcade.text_failed", "bot", a.b.ID, "conv", a.conv.Key(), "err", err)
+		}
+		return
+	}
+
+	turnKey := arcadeTurnKey(a.conv, in.DedupKey)
+	_, err := a.b.Sender.Send(a.ctx, a.conv, outbound.Payload{
+		TurnKey:          turnKey,
+		TriggerKey:       in.DedupKey,
+		MsgID:            in.MessageID,
+		Final:            text == "",
+		PassiveOnly:      true,
+		ImageData:        res.PNG,
+		ImageName:        "arcade.png",
+		ImageContentType: "image/png",
+		ForceText:        true,
+	})
+	if err != nil {
+		a.m.log.Warn("runtime.arcade.image_failed", "bot", a.b.ID, "conv", a.conv.Key(), "err", err)
+		fallback := text
+		if fallback == "" {
+			fallback = arcadeImageFailureText
+		}
+		if sendErr := a.sendArcadeText(in, fallback); sendErr != nil {
+			a.m.log.Warn("runtime.arcade.fallback_failed", "bot", a.b.ID, "conv", a.conv.Key(), "err", sendErr)
+		}
+		return
+	}
+	if text == "" {
+		return
+	}
+	if err := a.sendArcadeText(in, text); err != nil {
+		a.m.log.Warn("runtime.arcade.text_failed", "bot", a.b.ID, "conv", a.conv.Key(), "err", err)
+	}
+}
+
+func (a *actor) sendArcadeText(in *model.Inbound, text string) error {
+	_, err := a.b.Sender.Send(a.ctx, a.conv, outbound.Payload{
+		TurnKey:     arcadeTurnKey(a.conv, in.DedupKey),
+		TriggerKey:  in.DedupKey,
+		MsgID:       in.MessageID,
+		Final:       true,
+		PassiveOnly: true,
+		Text:        text,
+		ForceText:   true,
+	})
+	return err
+}
+
+func arcadeTurnKey(conv model.Conversation, dedupKey string) string {
+	return conv.Key() + "|arcade:" + dedupKey
+}

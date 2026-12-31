@@ -204,3 +204,33 @@ func TestDragonRequiresConfiguredBot(t *testing.T) {
 		t.Fatalf("valid dragon.botId rejected: %v", err)
 	}
 }
+
+func TestCommandsArcadeDisabledConfig(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	envFile := filepath.Join(dir, "empty.env")
+	if err := os.WriteFile(envFile, []byte(""), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("QQ_BOT_APP_ID", "42")
+	t.Setenv("QQ_BOT_SECRET", "secret")
+	t.Setenv("OPENCODE_API_KEY", "key")
+	raw := `{
+	  "envFile":"` + envFile + `",
+	  "commands":{"enabled":true,"auto":true,"arcadeDisabled":["dive","lantern","all"]}
+	}`
+	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := l.Commands.ArcadeDisabled
+	if len(got) != 3 || got[0] != "dive" || got[1] != "lantern" || got[2] != "all" {
+		t.Fatalf("commands.arcadeDisabled = %#v", got)
+	}
+	if !l.Commands.Enabled {
+		t.Fatal("commands.enabled was not preserved")
+	}
+}

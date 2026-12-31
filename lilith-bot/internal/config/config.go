@@ -135,8 +135,9 @@ type RestConfig struct {
 func (r RestConfig) IsEnabled() bool { return r.Enabled == nil || *r.Enabled }
 
 type CommandsConfig struct {
-	Enabled bool `json:"enabled,omitempty"`
-	Auto    bool `json:"auto,omitempty"`
+	Enabled        bool     `json:"enabled,omitempty"`
+	Auto           bool     `json:"auto,omitempty"`
+	ArcadeDisabled []string `json:"arcadeDisabled,omitempty"`
 }
 
 type MarkdownConfig struct {

@@ -314,7 +314,7 @@ func (a *actor) takeNonCommandLocked() []*item {
 	var out []*item
 	rest := a.pending[:0]
 	for _, it := range a.pending {
-		if classify(it.in.Content, a.m.cfg.Commands.Enabled, a.m.cfg.Rest.IsEnabled()) != cmdNone {
+		if a.classifyInbound(it.in) != cmdNone {
 			rest = append(rest, it)
 		} else {
 			out = append(out, it)
@@ -631,7 +631,7 @@ func (a *actor) hasPendingNonCommand() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for _, it := range a.pending {
-		if classify(it.in.Content, a.m.cfg.Commands.Enabled, a.m.cfg.Rest.IsEnabled()) == cmdNone {
+		if a.classifyInbound(it.in) == cmdNone {
 			return true
 		}
 	}
@@ -756,6 +756,7 @@ const (
 	cmdResume
 	cmdRole
 	cmdContinue
+	cmdArcade
 )
 
 var (
@@ -810,7 +811,7 @@ func (a *actor) trySpecial() bool {
 		}
 	} else {
 		for i, it := range a.pending {
-			if classify(it.in.Content, a.m.cfg.Commands.Enabled, a.m.cfg.Rest.IsEnabled()) != cmdNone {
+			if a.classifyInbound(it.in) != cmdNone {
 				idx = i
 				break
 			}
@@ -823,7 +824,7 @@ func (a *actor) trySpecial() bool {
 	it := a.pending[idx]
 	a.pending = append(a.pending[:idx], a.pending[idx+1:]...)
 	a.mu.Unlock()
-	cmd := classify(it.in.Content, a.m.cfg.Commands.Enabled, a.m.cfg.Rest.IsEnabled())
+	cmd := a.classifyInbound(it.in)
 
 	in := it.in
 	switch {
@@ -877,6 +878,11 @@ func (a *actor) trySpecial() bool {
 	case a.rested:
 		a.ingest(it)
 		a.addBacklog(it)
+		a.ack(it)
+		return true
+	case cmd == cmdArcade:
+		a.ingest(it)
+		a.handleArcade(it)
 		a.ack(it)
 		return true
 	case cmd == cmdContinue:

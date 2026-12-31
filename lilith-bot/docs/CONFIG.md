@@ -48,7 +48,7 @@
 | `ambient.dropOnLimit` | `false` | 超限时丢弃（旧行为）还是延后到窗口到期（默认，不丢） |
 | `ambient.channels` | `true` | 频道全量消息是否也用 ambient |
 | `rest.enabled` / `adminOpenIds` / `maxBacklog` | `true` / 空（任何人）/ 50 | `#rest`/`#resume`/`#休眠`/`#唤醒`；rest 期间只存不答并记 backlog |
-| `commands.enabled` / `auto` | `true` / `true` | 命令识别；`auto` 保留兼容 |
+| `commands.enabled` / `auto` / `arcadeDisabled` | `true` / `true` / `[]` | 命令识别；`auto` 保留兼容。`arcadeDisabled` 按模块 ID（`dive`/`vault`/`reef`/`sky`/`party`/`lantern`）停用游乐场玩法，填 `all` 关闭整个游乐场，大小写不敏感；仅在 `commands.enabled=true`、非 `observe` 模式且非 ambient 消息时响应。详见 [ARCADE.md](ARCADE.md) |
 | `markdown.enabled` | `true` | 模型最终文本若含明显 Markdown 语法则以 `msg_type=2` 发送；被拒自动纯文本同 seq 回退 |
 | `stickers.enabled` / minCount / maxCount / maxBytes / maxAgeDays | true / 2 / 200 / 200MiB / 90 | 群友图片升级为群表情包（同图 ≥2 次或 ≥2 人）；总量在 Prune 生效 |
 | `kaomoji.enabled` | `true` | 内嵌 9 组×12 个（FontVibe CC BY 4.0，见 `internal/media/data/THIRD_PARTY_NOTICES.md`） |

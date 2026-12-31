@@ -17,6 +17,7 @@ QQ 机器人「莉莉丝」的 Go 重构版：一个低内存、可交叉编译�
   `web_search` / `web_fetch` / `qq_bangumi_search` / `qq_bangumi_random` / `qq_bangumi_subject` / `qq_bangumi_character` /
   `qq_dragon_image` / `memory_*`；外部 MCP 插件（`plugins/<name>/plugin.json`）即插即用；
   每 bot 的 `tools.json` 热加载开关。
+- 游乐场内置群游戏：`#游乐场` 看菜单、`#游戏帮助` 看全部玩法，`#游戏帮助 模块名` 看细节；含 `#深潜`、`#破译`、`#钓鱼`/`#鱼缸`/`#鱼谱`、`#星图`/`#像素岛`、`#擂台`/`#碰运气`、`#灯阵`，存档按会话共享。玩法与开关见 [docs/ARCADE.md](docs/ARCADE.md)。
 
 ## 快速开始
 

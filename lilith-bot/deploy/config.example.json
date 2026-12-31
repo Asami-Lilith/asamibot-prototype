@@ -67,7 +67,7 @@
     "channels": true
   },
   "rest": { "enabled": true, "adminOpenIds": [], "maxBacklog": 50 },
-  "commands": { "enabled": true, "auto": true },
+  "commands": { "enabled": true, "auto": true, "arcadeDisabled": [] },
   "markdown": { "enabled": true, "images": true },
   "stickers": { "enabled": true, "minCount": 2, "maxCount": 200, "maxBytes": 209715200, "maxAgeDays": 90 },
   "kaomoji": { "enabled": true },
