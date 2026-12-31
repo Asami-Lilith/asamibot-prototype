@@ -55,6 +55,8 @@ type Payload struct {
 	TriggerKey string
 	MsgID      string
 	Final      bool
+	// PassiveOnly disables active-message fallback for this payload.
+	PassiveOnly bool
 
 	Text string
 	// ForceMarkdown/ForceText override auto-detection when true.
@@ -398,6 +400,9 @@ func (s *Sender) TakePending(ctx context.Context, conv model.Conversation) (stri
 
 // attempt sends one protocol element with durable outbox idempotency.
 func (s *Sender) attempt(ctx context.Context, conv model.Conversation, p Payload, turnKey string, e element, final bool) (Receipt, error) {
+	if p.PassiveOnly && p.MsgID == "" {
+		return Receipt{}, &qq.APIError{HTTPStatus: 400, Message: "passive-only send requires msg_id"}
+	}
 	start := time.Now()
 	hash := s.elementHash(conv, e)
 	trigger := p.TriggerKey
@@ -407,6 +412,11 @@ func (s *Sender) attempt(ctx context.Context, conv model.Conversation, p Payload
 	var (
 		msgID string
 		seq   int
+		// Only a new claim that has never entered an ambiguous send may
+		// release its passive sequence.
+		rollbackSafe   bool
+		allocatedMsgID string
+		allocatedSeq   int
 	)
 	existing, found, err := s.st.OutboxGet(ctx, turnKey, hash)
 	if err != nil {
@@ -438,17 +448,24 @@ func (s *Sender) attempt(ctx context.Context, conv model.Conversation, p Payload
 				}
 				if ok {
 					msgID, seq = p.MsgID, n
+					allocatedMsgID, allocatedSeq = msgID, seq
 					// For guild kinds seq is unused but allocated only for group/C2C.
-				} else if !s.cfg.IsActiveFallback() {
+				} else if p.PassiveOnly || !s.cfg.IsActiveFallback() {
 					return Receipt{}, &qq.APIError{HTTPStatus: 400, Message: "passive reply quota exhausted or expired"}
 				}
 			}
 		}
 		claimed, ex, err := s.st.OutboxClaim(ctx, store.OutboxRow{TurnKey: turnKey, ContentHash: hash, MsgID: msgID, MsgSeq: seq, Target: conv.Key(), Status: "pending", Content: e.history})
 		if err != nil {
+			if allocatedSeq > 0 {
+				_ = s.st.PassiveRollback(ctx, allocatedMsgID, allocatedSeq)
+			}
 			return Receipt{}, err
 		}
 		if !claimed {
+			if allocatedSeq > 0 {
+				_ = s.st.PassiveRollback(ctx, allocatedMsgID, allocatedSeq)
+			}
 			if ex.Status == "sent" {
 				s.recordHistory(ctx, conv, p, turnKey, hash, e, ex.MsgID, ex.MsgSeq, final, true)
 				s.sent.Inc(string(conv.Kind), "duplicate")
@@ -456,6 +473,8 @@ func (s *Sender) attempt(ctx context.Context, conv model.Conversation, p Payload
 			}
 			// Another concurrent attempt owns this element.
 			msgID, seq = ex.MsgID, ex.MsgSeq
+		} else {
+			rollbackSafe = true
 		}
 	}
 
@@ -465,7 +484,11 @@ func (s *Sender) attempt(ctx context.Context, conv model.Conversation, p Payload
 	for tries := 0; tries <= s.retries; tries++ {
 		msg, err := s.buildMessage(ctx, conv, p, e, msgID, seq, markdown)
 		if err != nil {
-			s.failClaim(ctx, turnKey, hash, msgID, seq, false)
+			if rollbackSafe {
+				s.failClaim(ctx, turnKey, hash, msgID, seq, true)
+			} else {
+				_ = s.st.OutboxSet(ctx, turnKey, hash, "pending", msgID, seq)
+			}
 			return Receipt{}, err
 		}
 		res, sendErr := s.api.SendMessage(ctx, msg)
@@ -484,13 +507,13 @@ func (s *Sender) attempt(ctx context.Context, conv model.Conversation, p Payload
 			s.sent.Inc(string(conv.Kind), "idempotent")
 			return Receipt{Kind: e.kind, Text: e.text, Hash: hash, MsgID: msgID, MsgSeq: seq, Duplicate: true}, nil
 		}
-		if isAPI && ae.IsPassiveExhausted() && msgID != "" && s.cfg.IsActiveFallback() && !activeFallback {
+		if isAPI && ae.IsPassiveExhausted() && msgID != "" && !p.PassiveOnly && s.cfg.IsActiveFallback() && !activeFallback {
 			// The passive id is invalid/expired/exhausted; retry once as an
 			// active message. Only passive errors are definite pre-send errors.
 			oldMsgID, oldSeq := msgID, seq
 			msgID, seq = "", 0
 			_ = s.st.OutboxSet(ctx, turnKey, hash, "pending", "", 0)
-			if oldSeq > 0 && oldMsgID == p.MsgID {
+			if rollbackSafe && oldSeq > 0 && oldMsgID == p.MsgID {
 				_ = s.st.PassiveRollback(ctx, oldMsgID, oldSeq)
 			}
 			// Clear the old routing columns explicitly.
@@ -505,6 +528,11 @@ func (s *Sender) attempt(ctx context.Context, conv model.Conversation, p Payload
 			continue
 		}
 		lastDefinite = ae
+		definite := isAPI && ae != nil && ae.HTTPStatus >= 400 && ae.HTTPStatus < 500 &&
+			ae.HTTPStatus != 408 && ae.HTTPStatus != 429
+		if !definite {
+			rollbackSafe = false
+		}
 		retryable := isAPI && ae.Retryable()
 		if !retryable {
 			break
@@ -526,11 +554,11 @@ func (s *Sender) attempt(ctx context.Context, conv model.Conversation, p Payload
 			}
 		}
 	}
-	// Definite 4xx: failed and the seq was not consumed. Ambiguous failures
-	// stay pending so a retry reuses the same msg_id+seq and cannot duplicate.
+	// Definite 4xx on a fresh, never-ambiguous claim may fail and roll back.
+	// Pending/ambiguous attempts stay pending so a retry reuses msg_id+seq.
 	definite := lastDefinite != nil && lastDefinite.HTTPStatus >= 400 && lastDefinite.HTTPStatus < 500 &&
 		lastDefinite.HTTPStatus != 408 && lastDefinite.HTTPStatus != 429
-	if definite {
+	if definite && rollbackSafe {
 		s.failClaim(ctx, turnKey, hash, msgID, seq, seq > 0)
 	} else {
 		_ = s.st.OutboxSet(ctx, turnKey, hash, "pending", msgID, seq)

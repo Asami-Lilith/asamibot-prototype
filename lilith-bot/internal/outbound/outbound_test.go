@@ -322,6 +322,210 @@ func TestPassiveExhaustedFallsBackActiveWithoutSeq(t *testing.T) {
 	}
 }
 
+func TestBuildMessageFailureRollsBackFreshPassiveSeq(t *testing.T) {
+	s, f, st, _ := newTestSender(t, nil)
+	s.SetRetries(1)
+	ctx := context.Background()
+	conv := model.Conversation{BotID: "b", Kind: model.KindGroup, ID: "g-upload"}
+	_ = st.PassiveSeen(ctx, "m-upload", conv.Key(), time.Now().Add(time.Hour), 5)
+	img := []byte("\x89PNG\r\n\x1a\nfakepng")
+	f.hook = func(n int, r fakeReq) (int, string, bool) {
+		if strings.HasSuffix(r.Path, "/files") {
+			return 400, `{"err_code":10000,"message":"upload rejected"}`, true
+		}
+		return 0, "", false
+	}
+	_, err := s.Send(ctx, conv, Payload{
+		TurnKey: "t-upload", TriggerKey: "k-upload", MsgID: "m-upload", PassiveOnly: true,
+		ImageData: img, ImageName: "arcade.png", ImageContentType: "image/png",
+	})
+	if err == nil {
+		t.Fatal("upload failure was not returned")
+	}
+	if n, _ := st.PassiveCount(ctx, "m-upload"); n != 0 {
+		t.Fatalf("fresh upload failure leaked passive seq: %d", n)
+	}
+	row, ok, err := st.OutboxGet(ctx, "t-upload", s.elementHash(conv, element{kind: "image", imageData: img}))
+	if err != nil || !ok || row.Status != "failed" || row.MsgSeq != 1 {
+		t.Fatalf("image outbox row: ok=%v row=%+v err=%v", ok, row, err)
+	}
+	sum, err := s.Send(ctx, conv, Payload{
+		TurnKey: "t-upload", TriggerKey: "k-upload", MsgID: "m-upload", Final: true,
+		PassiveOnly: true, Text: "回退文本", ForceText: true,
+	})
+	if err != nil || sum.Sent != 1 {
+		t.Fatalf("fallback text: sum=%+v err=%v", sum, err)
+	}
+	reqs := f.requests()
+	if len(reqs) != 2 || !strings.HasSuffix(reqs[0].Path, "/files") || !strings.HasSuffix(reqs[1].Path, "/messages") {
+		t.Fatalf("requests: %+v", reqs)
+	}
+	body := reqs[1].Body
+	if body["content"] != "回退文本" || body["msg_id"] != "m-upload" || body["msg_seq"].(float64) != 1 {
+		t.Fatalf("fallback reused wrong route: %+v", body)
+	}
+	if n, _ := st.PassiveCount(ctx, "m-upload"); n != 1 {
+		t.Fatalf("fallback passive count = %d, want 1", n)
+	}
+}
+
+func TestPendingRetryBuildFailureDoesNotRollbackSeq(t *testing.T) {
+	s, f, st, _ := newTestSender(t, nil)
+	s.SetRetries(1)
+	ctx := context.Background()
+	conv := model.Conversation{BotID: "b", Kind: model.KindGroup, ID: "g-retry-build"}
+	_ = st.PassiveSeen(ctx, "m-retry-build", conv.Key(), time.Now().Add(time.Hour), 5)
+	img := []byte("\x89PNG\r\n\x1a\nfakepng")
+	var files, messages int
+	f.hook = func(n int, r fakeReq) (int, string, bool) {
+		switch {
+		case strings.HasSuffix(r.Path, "/files"):
+			files++
+			if files > 1 {
+				return 400, `{"err_code":10000,"message":"upload rejected on retry"}`, true
+			}
+			return 0, "", false
+		case strings.HasSuffix(r.Path, "/messages"):
+			messages++
+			if messages == 1 {
+				return 500, `{"message":"temporary failure"}`, true
+			}
+		}
+		return 0, "", false
+	}
+	_, err := s.Send(ctx, conv, Payload{
+		TurnKey: "t-retry-build", TriggerKey: "k", MsgID: "m-retry-build", PassiveOnly: true,
+		ImageData: img, ImageName: "arcade.png", ImageContentType: "image/png",
+	})
+	if err == nil {
+		t.Fatal("retry upload failure was not returned")
+	}
+	if n, _ := st.PassiveCount(ctx, "m-retry-build"); n != 1 {
+		t.Fatalf("pending image seq rolled back after ambiguous attempt: %d", n)
+	}
+	row, ok, err := st.OutboxGet(ctx, "t-retry-build", s.elementHash(conv, element{kind: "image", imageData: img}))
+	if err != nil || !ok || row.Status != "pending" || row.MsgSeq != 1 {
+		t.Fatalf("pending image row: ok=%v row=%+v err=%v", ok, row, err)
+	}
+	sum, err := s.Send(ctx, conv, Payload{
+		TurnKey: "t-retry-text", TriggerKey: "k", MsgID: "m-retry-build", Final: true,
+		PassiveOnly: true, Text: "回退文本", ForceText: true,
+	})
+	if err != nil || sum.Sent != 1 {
+		t.Fatalf("fallback text: sum=%+v err=%v", sum, err)
+	}
+	reqs := f.requests()
+	if len(reqs) != 4 || reqs[3].Body["msg_seq"].(float64) != 2 || reqs[3].Body["content"] != "回退文本" {
+		t.Fatalf("fallback after pending image: %+v", reqs)
+	}
+}
+
+func TestAmbiguousThenDefiniteFailureKeepsSeqPending(t *testing.T) {
+	s, f, st, _ := newTestSender(t, nil)
+	s.SetRetries(1)
+	ctx := context.Background()
+	conv := model.Conversation{BotID: "b", Kind: model.KindGroup, ID: "g-ambiguous"}
+	_ = st.PassiveSeen(ctx, "m-ambiguous", conv.Key(), time.Now().Add(time.Hour), 5)
+	attempts := 0
+	f.hook = func(n int, r fakeReq) (int, string, bool) {
+		if strings.HasSuffix(r.Path, "/messages") {
+			attempts++
+			if attempts == 1 {
+				return 500, `{"message":"temporary failure"}`, true
+			}
+			if attempts == 2 {
+				return 400, `{"err_code":40034011,"message":"bad request"}`, true
+			}
+		}
+		return 0, "", false
+	}
+	_, err := s.Send(ctx, conv, Payload{
+		TurnKey: "t-ambiguous", TriggerKey: "k", MsgID: "m-ambiguous", Final: true,
+		PassiveOnly: true, Text: "retry", ForceText: true,
+	})
+	if err == nil {
+		t.Fatal("failure was not returned")
+	}
+	if n, _ := st.PassiveCount(ctx, "m-ambiguous"); n != 1 {
+		t.Fatalf("ambiguous retry rolled back passive seq: %d", n)
+	}
+	row, ok, err := st.OutboxGet(ctx, "t-ambiguous", s.elementHash(conv, element{kind: "text", text: "retry"}))
+	if err != nil || !ok || row.Status != "pending" || row.MsgSeq != 1 {
+		t.Fatalf("outbox row: ok=%v row=%+v err=%v", ok, row, err)
+	}
+	reqs := f.requests()
+	if len(reqs) != 2 || reqs[0].Body["msg_seq"].(float64) != 1 || reqs[1].Body["msg_seq"].(float64) != 1 {
+		t.Fatalf("retry did not reuse passive seq: %+v", reqs)
+	}
+	sum, err := s.Send(ctx, conv, Payload{
+		TurnKey: "t-ambiguous-fallback", TriggerKey: "k", MsgID: "m-ambiguous", Final: true,
+		PassiveOnly: true, Text: "fallback", ForceText: true,
+	})
+	if err != nil || sum.Sent != 1 {
+		t.Fatalf("fallback: %+v %v", sum, err)
+	}
+	reqs = f.requests()
+	if len(reqs) != 3 || reqs[2].Body["msg_seq"].(float64) != 2 {
+		t.Fatalf("fallback reused ambiguous seq: %+v", reqs)
+	}
+}
+
+func TestPassiveOnlyNeverFallsBackActive(t *testing.T) {
+	s, f, st, _ := newTestSender(t, func(c *config.Config) {
+		*c.Outbound.ActiveFallback = true
+	})
+	ctx := context.Background()
+	conv := model.Conversation{BotID: "b", Kind: model.KindGroup, ID: "g-passive"}
+	_ = st.PassiveSeen(ctx, "m-limit", conv.Key(), time.Now().Add(time.Hour), 1)
+	_ = st.PassiveSeen(ctx, "m-reject", conv.Key(), time.Now().Add(time.Hour), 5)
+	f.hook = func(n int, r fakeReq) (int, string, bool) {
+		if strings.HasSuffix(r.Path, "/messages") && r.Body["msg_id"] == "m-reject" {
+			return 400, `{"err_code":40034128,"message":"passive exhausted"}`, true
+		}
+		return 0, "", false
+	}
+
+	sum, err := s.Send(ctx, conv, Payload{
+		TurnKey: "p1", TriggerKey: "k1", MsgID: "m-limit", Final: true,
+		PassiveOnly: true, Text: "one", ForceText: true,
+	})
+	if err != nil || sum.Sent != 1 {
+		t.Fatalf("first passive send: %+v %v", sum, err)
+	}
+	_, err = s.Send(ctx, conv, Payload{
+		TurnKey: "p2", TriggerKey: "k2", MsgID: "m-limit", Final: true,
+		PassiveOnly: true, Text: "two", ForceText: true,
+	})
+	if err == nil {
+		t.Fatal("passive-only exceeded quota without error")
+	}
+	_, err = s.Send(ctx, conv, Payload{
+		TurnKey: "p-empty", TriggerKey: "k-empty", PassiveOnly: true, Final: true, Text: "no id", ForceText: true,
+	})
+	if err == nil {
+		t.Fatal("passive-only without msg_id succeeded")
+	}
+	_, err = s.Send(ctx, conv, Payload{
+		TurnKey: "p-reject", TriggerKey: "k-reject", MsgID: "m-reject", Final: true,
+		PassiveOnly: true, Text: "rejected", ForceText: true,
+	})
+	if err == nil {
+		t.Fatal("passive-exhausted API error did not fail")
+	}
+	reqs := f.requests()
+	if len(reqs) != 2 {
+		t.Fatalf("passive-only sent extra/active requests: %+v", reqs)
+	}
+	for _, r := range reqs {
+		if r.Body["msg_id"] == nil || r.Body["msg_seq"] == nil {
+			t.Fatalf("passive-only request missing passive fields: %+v", r.Body)
+		}
+	}
+	if n, _ := st.PassiveCount(ctx, "m-reject"); n != 0 {
+		t.Fatalf("definite passive rejection leaked seq: %d", n)
+	}
+}
+
 func strconvItoa(i int) string {
 	if i == 0 {
 		return "0"
