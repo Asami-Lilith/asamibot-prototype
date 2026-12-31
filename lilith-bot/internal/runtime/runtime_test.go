@@ -380,6 +380,14 @@ func TestRuntimeSteerInsertsDuringActiveTurn(t *testing.T) {
 	if q := h.qqRequests(); q[0]["content"] != "两个问题都处理好了。" {
 		t.Fatalf("final after steer: %+v", q)
 	}
+	// The outbound history row is written just after the QQ send response;
+	// wait for it instead of racing the actor goroutine (under -race the
+	// observation can otherwise land between the fake QQ request and the
+	// history insert).
+	waitFor(t, 2*time.Second, "turn history committed", func() bool {
+		hist, _ := h.store.RecentHistory(context.Background(), "b|group|g1", 10)
+		return len(hist) == 3
+	})
 	// Both inbound messages are in history and the inbox has been acked.
 	hist, _ := h.store.RecentHistory(context.Background(), "b|group|g1", 10)
 	if len(hist) != 3 {
