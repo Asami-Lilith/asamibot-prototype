@@ -1,0 +1,10 @@
+{
+  "name": "example-clock",
+  "version": "1.0.0",
+  "command": "/usr/bin/python3",
+  "args": ["server.py"],
+  "env": {},
+  "cwd": ".",
+  "inheritEnv": false,
+  "enabled": false
+}
