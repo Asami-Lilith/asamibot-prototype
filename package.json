@@ -29,7 +29,7 @@
     }
   },
   "scripts": {
-    "check": "python3 scripts/check.py",
+    "check": "python3 scripts/check.py && node --check dsh-lilith-console/index.js && node --check dsh-lilith-console/client.js",
     "echo": "node dev/echo.mjs",
     "init": "python3 scripts/init_workspaces.py",
     "test": "node --test",
