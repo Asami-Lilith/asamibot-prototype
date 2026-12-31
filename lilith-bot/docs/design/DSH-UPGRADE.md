@@ -144,7 +144,7 @@ if (seed.events.length > 0) {
 mkdir -p /tmp/dsh-qq-upgrade && cd /tmp/dsh-qq-upgrade
 nvm use 24.22.3
 npm install --cache /tmp/dsh-npm-cache @deepseek-ai/dsh@0.4.0-rc.2
-cp -R /Users/asamililith/entertainment_projects/dsh-qq ./dsh-qq   # 只在副本上改 engines/channel
+cp -R /path/to/repo/dsh-qq ./dsh-qq   # 只在副本上改 engines/channel
 export DSH_HOME=/tmp/dsh-qq-upgrade/home
 ./node_modules/.bin/dsh --profile qq-smoke --from-default-profile web --dump-config > qq0.txt
 ./node_modules/.bin/dsh plugin --profile qq-smoke add link:/tmp/dsh-qq-upgrade/dsh-qq

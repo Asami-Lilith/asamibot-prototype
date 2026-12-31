@@ -21,7 +21,7 @@ lilith-bot 的主运行时是 Go 服务，**不依赖 DSH**。DSH 在这里有�
 
 **作用域**：`-conv` 非空时所有调用强制绑定该会话；即使没有 `-conv`，`card_id` 也必须在所给
 `conv_key` 的 `chat:<conv_key>` 或 `user:<conv_key>:<user_id>` 前缀内。`conv_key` 形如
-`<botId>|<kind>|<chatId>`，例如 `lili|group|9DBA98822E64D4A1F3FA525A445529CE`。
+`<botId>|<kind>|<chatId>`，例如 `lili|group|<group_openid>`。
 
 DSH 侧配置示例（按你安装版本的 MCP client 配置方式填写；不同版本的键名可能不同）：
 
