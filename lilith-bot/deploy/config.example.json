@@ -105,7 +105,7 @@
     "updateEveryTurns": 2,
     "updateRecentMessages": 24,
     "updateTimeoutMs": 60000,
-    "updateMaxTokens": 1600,
+    "updateMaxTokens": 4000,
     "updateReasoningEffort": "low",
     "maxCards": 500,
     "searchLimit": 8

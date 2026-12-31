@@ -389,7 +389,7 @@ func Defaults() Config {
 		Outbound: OutboundConfig{TextChunkChars: 2000, MarkdownChunkChars: 3000, MaxChunks: 5, PendingContinue: boolp(true), ActiveFallback: boolp(true), MinSendIntervalMs: 0},
 		Memory: MemoryConfig{Enabled: boolp(true), BudgetChars: 2500, ChatCardChars: 1200, UserCardChars: 600,
 			AutoUpdate: boolp(true), UpdateEveryTurns: 2, UpdateRecentMessages: 24, UpdateTimeoutMs: 60000,
-			UpdateMaxTokens: 1600, UpdateReasoningEffort: "low", MaxCards: 500, SearchLimit: 8},
+			UpdateMaxTokens: 4000, UpdateReasoningEffort: "low", MaxCards: 500, SearchLimit: 8},
 		SkillsDir: "./skills",
 	}
 	return c
