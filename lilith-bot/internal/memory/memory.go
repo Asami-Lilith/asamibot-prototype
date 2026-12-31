@@ -53,6 +53,7 @@ type Service struct {
 	botID string
 	cfg   config.MemoryConfig
 	log   *slog.Logger
+	path  string
 	mu    sync.Mutex
 }
 
@@ -108,7 +109,7 @@ func Open(path, botID string, cfg config.MemoryConfig, log *slog.Logger) (*Servi
 		db.Close()
 		return nil, fmt.Errorf("init memory store: %w", err)
 	}
-	return &Service{db: db, botID: botID, cfg: cfg, log: log}, nil
+	return &Service{db: db, botID: botID, cfg: cfg, log: log, path: path}, nil
 }
 
 func (s *Service) Close() error { return s.db.Close() }

@@ -17,7 +17,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"lilith-bot/internal/config"
 	"lilith-bot/internal/llm"
@@ -734,33 +733,9 @@ func (r *Runner) enqueueMemoryUpdate(t *Turn) {
 		r.Log.Warn("agent.memory.read_failed", "conv", key, "err", err)
 		return
 	}
-	var b strings.Builder
-	refs := map[string]bool{}
-	var users []memory.UserRef
-	var srcIDs []string
-	userMsgs := 0
-	for _, rec := range recent {
-		if rec.Role != "user" && rec.Role != "assistant" {
-			continue
-		}
-		name := rec.Sender
-		if name == "" {
-			name = rec.SenderID
-		}
-		fmt.Fprintf(&b, "%s\t%s\t%s\t%s\n", rec.Role, rec.SenderID, name, strings.ReplaceAll(rec.Content, "\n", " "))
-		srcIDs = append(srcIDs, rec.MsgKey)
-		if rec.Role == "user" && rec.SenderID != "" && !refs[rec.SenderID] {
-			refs[rec.SenderID] = true
-			users = append(users, memory.UserRef{ID: rec.SenderID, Name: name})
-			userMsgs++
-		}
-	}
-	if userMsgs == 0 || utf8.RuneCountInString(b.String()) < 40 {
+	job, _, ok := memory.BuildUpdateJob(key, recent)
+	if !ok {
 		return
 	}
-	// Cap users to the 12 most recently seen.
-	if len(users) > 12 {
-		users = users[len(users)-12:]
-	}
-	r.MemoryUpdater.Enqueue(memory.UpdateJob{ConvKey: key, Transcript: b.String(), AllowedUsers: users, SourceMsgIDs: srcIDs})
+	r.MemoryUpdater.Enqueue(job)
 }

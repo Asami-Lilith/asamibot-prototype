@@ -9,10 +9,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"golang.org/x/sys/unix"
 
 	"lilith-bot/internal/config"
 	"lilith-bot/internal/llm"
@@ -22,7 +26,10 @@ import (
 //go:embed prompts/extract.md
 var extractPrompt string
 
-// UpdateJob is one asynchronous memory-extraction task.
+//go:embed prompts/refresh.md
+var refreshPrompt string
+
+// UpdateJob is one memory update task (automatic extraction or periodic consolidation).
 type UpdateJob struct {
 	ConvKey      string
 	Transcript   string
@@ -180,7 +187,8 @@ func (u *Updater) buildUserPrompt(ctx context.Context, job UpdateJob) (string, e
 	return b.String(), nil
 }
 
-// Process runs one extraction synchronously (used by the worker and tests).
+// Process runs one extraction synchronously using the extraction prompt (used
+// by the worker and tests).
 func (u *Updater) Process(ctx context.Context, job UpdateJob) error {
 	if u.client == nil {
 		return errors.New("memory updater has no llm client")
@@ -188,6 +196,32 @@ func (u *Updater) Process(ctx context.Context, job UpdateJob) error {
 	if !u.cfg.IsEnabled() || !u.cfg.IsAutoUpdate() {
 		return nil
 	}
+	return u.run(ctx, job, extractPrompt)
+}
+
+// Refresh runs one consolidation synchronously using the refresh prompt,
+// regardless of memory.autoUpdate. It still requires memory.enabled and an LLM
+// client. Scheduled console refreshes use it to honour an explicit request
+// while the bot's automatic updater is switched off.
+func (u *Updater) Refresh(ctx context.Context, job UpdateJob) error {
+	if u.client == nil {
+		return errors.New("memory updater has no llm client")
+	}
+	if !u.cfg.IsEnabled() {
+		return errors.New("memory is disabled")
+	}
+	return u.run(ctx, job, refreshPrompt)
+}
+
+// run serialises updates across goroutines and processes with the bot's
+// update lock, then sends the prompt and applies the returned operations. The
+// caller has already checked the enable/autoUpdate gates.
+func (u *Updater) run(ctx context.Context, job UpdateJob, systemPrompt string) error {
+	unlock, err := u.lockUpdate(ctx)
+	if err != nil {
+		return fmt.Errorf("memory update lock: %w", err)
+	}
+	defer unlock()
 	user, err := u.buildUserPrompt(ctx, job)
 	if err != nil {
 		return err
@@ -195,7 +229,7 @@ func (u *Updater) Process(ctx context.Context, job UpdateJob) error {
 	h := sha1.Sum([]byte("memory-updater|" + job.ConvKey))
 	session := "memory-" + hex.EncodeToString(h[:])[:20]
 	comp, err := u.client.Chat(ctx, llm.Request{Messages: []llm.Message{
-		llm.TextMessage("system", strings.TrimSpace(extractPrompt)),
+		llm.TextMessage("system", strings.TrimSpace(systemPrompt)),
 		llm.TextMessage("user", user),
 	}}, session, nil)
 	if err != nil {
@@ -218,6 +252,49 @@ func (u *Updater) Process(ctx context.Context, job UpdateJob) error {
 		}
 	}
 	return nil
+}
+
+const updateLockPollInterval = 25 * time.Millisecond
+
+// lockUpdate serialises the read-card, model-call and apply stages for one
+// memory database across goroutines and processes. The lock file sits beside
+// memory.db, so the bot's automatic updater and the console refresher share it.
+// Waiting uses LOCK_NB with short polls, which keeps context deadlines and
+// cancellation effective.
+func (u *Updater) lockUpdate(ctx context.Context) (func(), error) {
+	if u.svc == nil || u.svc.path == "" {
+		return nil, errors.New("memory service has no database path")
+	}
+	path := filepath.Join(filepath.Dir(u.svc.path), ".update.lock")
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("open update lock: %w", err)
+	}
+	for {
+		if err := ctx.Err(); err != nil {
+			_ = f.Close()
+			return nil, err
+		}
+		err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB)
+		if err == nil {
+			return func() {
+				_ = unix.Flock(int(f.Fd()), unix.LOCK_UN)
+				_ = f.Close()
+			}, nil
+		}
+		if !errors.Is(err, unix.EWOULDBLOCK) && !errors.Is(err, unix.EAGAIN) {
+			_ = f.Close()
+			return nil, fmt.Errorf("flock update lock: %w", err)
+		}
+		timer := time.NewTimer(updateLockPollInterval)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			_ = f.Close()
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
+	}
 }
 
 func parseEnvelope(text string) (rawEnvelope, error) {
