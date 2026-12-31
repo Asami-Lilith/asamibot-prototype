@@ -3,6 +3,7 @@
 > **仓库结构（2026-12）**
 > - `lilith-bot/`：独立 Go 运行时，生产中的 LILI（莉莉丝）与 GM 两个 QQ 机器人都由它承载（频道/群/单聊、去重与可插入回合管线、记忆卡、可插拔 MCP 工具）。见 [lilith-bot/README.md](lilith-bot/README.md)。
 > - 根目录的 `dsh-qq`：DeepSeek Harness QQ 通道插件，已适配 **DSH 0.4.0-rc.2**（Node `^24.22.3 || >=26.13.1`）。DSH 侧的 QQ bot 当前均已停用（由 Go 服务承载），插件保留用于 DSH 原生托管场景。
+> - `dsh-lilith-console/`：DSH 侧边栏 **莉莉丝控制台**。给不想手改文件的人编辑 lilith-bot 的日常配置（保存后由 Go 校验、PM2 重启并验证 `/readyz`，失败自动回滚），并可按已选群配置角色卡定时刷新（时间/星期/时区可改、漏跑只补一次、可立即刷新）。见 [dsh-lilith-console/README.md](dsh-lilith-console/README.md)。
 > - 辅助脚本：`check`、颜文字校验、`doctor`、日志查看、Bangumi 导入、工作区初始化已迁移为 **Python 3.11+ 标准库**实现；DSH 插件入口 `index.js`/`src/**` 与强依赖 Node 的 `session-dump`、`validate-seed`、`dev/echo` 保留 JS（对照见 [scripts/README.md](scripts/README.md)）。后续的“去鱼味/二次元气息”调研见 [lilith-bot/docs/design/STYLE-RESEARCH.md](lilith-bot/docs/design/STYLE-RESEARCH.md)。
 > - 人设文件不在本仓库：`skills/lilith-persona/`、`skills/zhao-yuxuan/` 等只部署到服务器。
 
@@ -14,6 +15,8 @@ DeepSeek Harness 的 QQ 通道插件（Host-only bundle）。用 QQ 官方机器
 - `agent`：每个群/私聊一个持久 DSH 会话，注入真实历史，只读运行，回复用被动消息发回。
 
 只配置 `QQ_BOT_APP_ID` + `QQ_BOT_SECRET` 就能跑，不需要 JSON 配置文件。
+
+> 生产中的两个 QQ bot 由 `lilith-bot/` 的 Go 服务承载，日常改配置/定时刷新角色卡用 `dsh-lilith-console/`（左侧边栏 → **莉莉丝控制台**）。控制台的 Host 半与 `dsh-qq` 是两个独立 bundle，可分别启停。
 
 运行前置：Node `^24.22.3 || >=26.13.1`（DSH 0.4.0-rc.2）；`npm run check/doctor/init/logs/kaomoji:check`、`npm test` 与旧 `.mjs` 兼容入口需要 PATH 中有 `python3`（3.11+，只用标准库）。
 
@@ -100,6 +103,20 @@ dsh-qq/
 ├── THIRD_PARTY_NOTICES.md    # 第三方数据署名（FontVibe / Bangumi）
 ├── .env.example              # 凭据模板（无真实值）
 └── config.example.json       # 可选高级配置模板（无真实值）
+```
+
+`dsh-lilith-console/` 是独立的 DSH 控制台 bundle：
+
+```
+dsh-lilith-console/
+├── index.js                  # Host 插件：注册 /api/lilith-console、启动定时调度
+├── client.js                 # 浏览器 bundle：左侧边栏入口与配置/调度页面
+├── lib/                      # 白名单配置校验、原子写入/回滚、日历、健康检查、子进程封装
+├── locale/                   # en/zh 插件显示信息
+├── test/                     # node:test：配置/日程/回滚/HTTP
+├── cordis.patch.yml          # bundle patch
+├── icon.svg
+└── README.md                 # 安装、字段范围、同步语义、环境变量与安全说明
 ```
 
 ## 配置
@@ -311,7 +328,7 @@ npm run logs        # 格式化查看 PM2 日志
 npm run init        # 手动初始化工作区（Python 实现）
 ```
 
-`npm test` 同时通过桥接测试执行 `python3 -B -m unittest discover -s test/scripts`（16 项 Python 测试）；Python 版本要求 3.11+。
+`npm test` 同时通过桥接测试执行 `python3 -B -m unittest discover -s test/scripts`（16 项 Python 测试），并会自动发现 `dsh-lilith-console/test/*.test.js`（Host + Client 契约 28 项）；Node 测试合计 185 项（184 pass / 1 个既有平台跳过）。`npm run check` 除 Python 语法检查外也会 `node --check` 控制台的 Host/Client 入口；控制台自己的 `npm --prefix dsh-lilith-console test` 可单独运行。Python 版本要求 3.11+。
 
 ## 查看 DSH 会话与工具调用
 

@@ -1,5 +1,27 @@
 # CHANGELOG
 
+## 0.5.0 — 2026-12-31（DSH 侧边栏控制台 + 角色卡定时整合）
+
+### DSH 侧边栏控制台（根目录 `dsh-lilith-console/` 独立 bundle）
+- 新增 `@local/dsh-lilith-console`：左侧边栏入口 **莉莉丝控制台** + 原生 DSH 风格的 Client 页面，给不想手动编辑文件的人使用。只使用 `--dsw-alias-*` 主题 token、locale 字典（zh/en）与 `sidebar.panellist`/`main` slot，不依赖外部 UI 包。
+- **常规配置同步**：Host 提供受 DSH 会话鉴权的 `/api/lilith-console` 路由；白名单表单覆盖模型/思考档、每 bot 启停/人设/模型覆盖/语音覆盖、群聊 participation/上下文、记忆自动更新、文风、全局 TTS/分段发送、扩展开关/日志级别。凭据与基础设施字段不暴露，未暴露字段原样保留。
+- 保存链路：revision 冲突检查 → 白名单候选配置 → Go `config validate` 校验 → 原子替换并保留 `config.json.console-backup`（0600）→ `pm2 restart lilith-bot --update-env` → 轮询 loopback `/readyz`；失败自动恢复旧配置并重启，仍失败则返回 `apply_rollback_failed`。`LILITH_CONSOLE_RESTART=none` 仅供开发。
+- **角色卡定时更新**：一个可配置任务针对已选群（来自 `memory-targets`，支持群聊/频道）生效；可改启用、时间（HH:MM）、ISO 星期、IANA 时区、每群读取最近消息数（4–500，默认 80）。`nextRunAt` 以 UTC 存、严格晚于保存时刻；停机漏跑只补一次；同一 Host 同时只跑一轮；手动刷新不移动 `nextRunAt`；逐群结果与失败持续保存。默认关闭、默认无已选群；调度状态在 `$DSH_HOME/lilith-console/state.json`（0600），不保存消息正文。
+- 每次运行调用 Go `memory-refresh`；不经过 shell，目标群需能在 `memory-targets` 找到或来自旧配置。state 只返回健康计数与群列表（会话 key 必需），不返回 appId/secret/env/原始发送者列表。
+
+### 角色卡定期整合与 Go CLI
+- CLI 新增：`config validate`（只加载/校验，stdout 仅 `config ok`，不输出配置/密钥）、`memory-refresh`（stdout 单 JSON：`updated`/`skipped`；先校验 bot/conv/limit/memory.enabled，读取最近消息构造 job，跳过不足 40 runes 或无用户消息的窗口）、`memory-targets`（只读 `state.db`，不创建缺失 DB；只列 group/guild_channel，空 groups 为 `[]`）。
+- `internal/memory`：导出 `BuildUpdateJob` 并让自动 updater 复用；新增 `Refresh` 同步入口，**绕过 `memory.autoUpdate`、仍受 `memory.enabled` 约束**，用于定时/手动刷新；新增原创 `prompts/refresh.md`（定期整合：合并重复、纠正/移除过时信息、保留有效信息、按预算压缩、不编造、不写隐私），自动抽取继续用 `extract.md`；`Process` 语义不变。
+- 跨进程 `flock`（`memory.db` 同目录 `.update.lock`）包住 updater 的“读卡 → LLM → 写回”，使 bot 自动抽取与 CLI 定时刷新串行，等待受 context 截止/取消控制；agent/MCP 直接改卡不在锁内，仍沿用原有校验/版本机制。
+- `memory.updateMaxTokens` 默认 1600 → **4000**，`deploy/config.example.json` 与 DSH 表单默认值同步。真实 24 条窗口 refresh 在 1600 下实测返回空内容（“unexpected end of JSON input”，与历史 `memory.update.failed` 同类），4000 下成功；线上配置已通过 DSH 控制台从 1600 同步为 4000。
+- 调研先行：[docs/design/CARD-SCHEDULING.md](docs/design/CARD-SCHEDULING.md) 对照 Letta、LangMem、Mem0、Zep/Graphiti、Generative Agents、ChatGPT Memory、SillyTavern、nanobot、OpenClaw、AIr-Friends 等先例；本版采用“高频抽取 + 低频整合提示词/串行锁/显式 cron 状态/一次补跑/逐群结果”。整卡模型仍是单一 content + 版本历史；facts 层、抽取/刷新双游标、expected-version CAS、按 run 整次回滚是已记录的后续工作，不在本版声称完成。
+
+### 测试与边界
+- Go：192 个 Test 函数，`gofmt`、`go vet ./...`、`go test ./...` 与 `go test -race ./...` 全通过；新增 `cmd/lilith-bot` console 集成测试和 memory prompt/flock 测试。
+- 控制台 bundle：28 项 `node:test`，其中 Host/配置/调度/HTTP 21 项（配置白名单/隐藏字段、TTS 继承合并、周期/DST、保存冲突/校验失败不写入/就绪失败回滚、调度补跑与逐群失败、HTTP 路由/媒体类型/错误码），Client 静态契约 7 项（schema 全部 section/字段/help/option 文案、主题 token、仅 `require('react')`、fetch/注册契约、guild_channel 文案）。无浏览器权限时不伪造视觉验收；真实 API/CLI/调度验收见 docs/VERIFICATION.md。
+- 根仓库：`npm run check` 通过（dsh-qq Python 语法检查 + 控制台 Host/Client `node --check`）；`npm test` 自动发现两个包共 **185 项（184 pass / 1 个既有平台跳过）**，其中控制台 28 项；Python unittest 16 项通过。
+- 服务器真实验收（DSH 0.4.0-rc.2 / Node 24.24.0 / Go 0.5.0）：控制台 bundle 安装进 qq profile 后 boot payload 列出并实际返回 `@local/dsh-lilith-console/client.js`；`GET /api/lilith-console/state` 200，health 两 bot ready。通过 POST `/config` 将线上 `memory.updateMaxTokens` 1600→4000 并完成候选校验、PM2 重启、`/readyz` 成功与旧配置备份；一次真实定时触发（21:24，单群）和一次 4 群×80 条手动刷新全部 `updated`，无 Go WARN/error。最终日程为每日 04:00 Asia/Shanghai、4 个群、lookback 80，`nextRunAt` 为下一个 04:00。真实浏览器视觉/交互验收因本机 CUA 授权超时未完成，详见 docs/VERIFICATION.md §11。
+
 ## 0.2.0 — 2026-12-31
 
 首个 Go 重构版（与旧 dsh-qq Node 插件并行存在的独立服务）。

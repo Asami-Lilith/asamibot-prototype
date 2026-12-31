@@ -59,7 +59,7 @@
 | `search.baseUrl` / timeoutMs / maxResults / maxFetchChars | `http://127.0.0.1:8888` / 15000 / 5 / 12000 | SearXNG；`web_search`/`web_fetch`/`qq_find_images` 依赖它；SearXNG 为运维配置地址，不走模型 URL 的 SSRF 限制，网页抓取走 safefetch |
 | `style.enabled` / lint / rewrite / maxRewrite / skipTools | true / true / false / — / true | 检测 45 条、16 类（AI 腔、鱼八股、二次元模板化等；详见 docs/design/STYLE-RESEARCH.md）。`lint`: 最终文本只做保守的句首套话白名单 sanitize；`rewrite` 默认关，开启后**仅当 `style.Check` 的 Level 为 `medium` 或 `high`** 才额外调用一次 LLM 改写（low 命中不触发，避免每条闲聊多一次延迟/成本与过度清洗）；`skipTools` 保留兼容。 |
 | `persona.default` / maxChars | `lilith-persona` / 60000 | 每个 bot 的 SKILL 目录名 |
-| `memory.enabled` / budgetChars / chatCardChars / userCardChars / autoUpdate / updateEveryTurns / updateRecentMessages / updateTimeoutMs / updateMaxTokens / updateReasoningEffort / updateModel / maxCards / searchLimit | true / 2500 / 1200 / 600 / true / 2 / 24 / 60000 / 1600 / low / 同 bot 模型 / 500 / 8 | 记忆卡注入预算、抽取频率与预算 |
+| `memory.enabled` / budgetChars / chatCardChars / userCardChars / autoUpdate / updateEveryTurns / updateRecentMessages / updateTimeoutMs / updateMaxTokens / updateReasoningEffort / updateModel / maxCards / searchLimit | true / 2500 / 1200 / 600 / true / 2 / 24 / 60000 / 4000 / low / 同 bot 模型 / 500 / 8 | 记忆卡注入预算、抽取频率与预算；`updateMaxTokens` 默认 4000（思考模式会占输出配额，1600 在长整合时可能返回空内容/截断 JSON，实测 4000 可完成一次 24 条窗口的 refresh） |
 | `plugins.enabled` / dir / watchIntervalMs / callTimeoutMs / startTimeoutMs / maxRestarts | true / `<dataDir>/plugins` / 2500 / 30000 / 15000 / 3 | 外部 MCP stdio 插件；失败隔离、热加载、超时重启 |
 | `tools.hotReloadMs` | 1500 | `tools.json` 变更检查间隔 |
 | `gateway.apiBase` / `tokenURL` | `https://api.sgroup.qq.com` / `https://bots.qq.com/app/getAppAccessToken` | 可用 `https://api.bot.qq.com/...` 替代（已实测两者都可用） |
@@ -71,6 +71,14 @@
 | `gateway.websocket` | 空 | 仅测试用：直接连指定 WS URL（跳过 `/gateway`） |
 | `admin.enabled` / listen / pprof / token / tokenEnv | true / `127.0.0.1:15420` / true / — / — | 当前端点无鉴权，务必只绑 loopback；`token` 字段预留 |
 | `logging.level` / dir / file / maxBytes / maxBackups / console / consoleFormat / logContent / maxLineChars / queueSize / async | info / `<dataDir>/logs` / `lilith-bot.log` / 32MiB / 5 / true / json / false / 4000 / 8192 / true | 敏感键（secret/token/authorization/apiKey/...）总是脱敏；`content`/`text`/`message` 在 `logContent=false` 时不落日志；队列满丢弃并计入 `/metrics` 的 `lilith_log_dropped_total` |
+
+## 角色卡刷新与 DSH 侧边栏配置（0.5.0+）
+
+- `memory.autoUpdate` 只控制每 N 轮的自动抽取；DSH 控制台/CLI 的显式 `memory-refresh` 绕过它，但仍要求 `memory.enabled=true`。自动抽取继续用 `prompts/extract.md`；定时/手动刷新用 `prompts/refresh.md` 做“定期整合”（合并重复、纠正/移除过时信息、保留有效信息、按预算压缩）。两者共用写回校验，并用 `memory.db` 旁的 `.update.lock`（flock）串行化“读卡→LLM→写回”；这只覆盖 Updater，不等于人工/工具改卡的 CAS。
+- `lilith-bot config validate -config <path>`：以与 `run` 相同的 defaults/path/env/Validate 流程校验候选配置，stdout 只输出 `config ok`，不打印配置值或密钥；DSH 控制台在替换正式 `config.json` 前调用它。
+- `lilith-bot memory-refresh -config <path> -bot <id> -conv '<bot>|<kind>|<chat id>' [-limit N]`：从该 bot 现有 `state.db` 只读读取最近 N 条历史（`-limit 0` 使用 `memory.updateRecentMessages`；显式 N 必须在 4–1000），按自动抽取同样规则构造 job，然后同步执行一次整合。stdout 只输出单个 JSON：`{"status":"updated","bot":...,"conv":...,"messages":<有效历史条数>,"users":<去重发言人数>,"cards":<刷新后卡数>}`，或 `{"status":"skipped",...,"reason":"not_enough_recent_messages","messages":0}`。读历史/跳过不创建 `memory.db`；实际整合会打开并写 `memory.db`。没有用户消息或窗口不足 40 runes 会跳过。
+- `lilith-bot memory-targets -config <path> [-bot <id>]`：列出所有已配置 bot（或指定 bot）的状态；`available=false` 表示无 `state.db`，不创建目录；`groups` 只含 `group`/`guild_channel`，按最近活跃排序，空为 `[]`。输出只有群 key/kind/title/messages/lastAt 与 bot id/name/enabled/available，不含 appId/secret/env/发送者 openid 列表。
+- DSH 侧边栏控制台（仓库根 `dsh-lilith-console/`）用这些 CLI 实现“常规配置保存 → PM2 重启并核对 `/readyz` → 失败回滚”和“按已选群定时整合”。其 schedule 状态不在 `config.json` 内，而在 `$DSH_HOME/lilith-console/state.json`；详见 `dsh-lilith-console/README.md`。请保持 `admin.enabled=true` 且 `admin.listen` 是 loopback（默认 `127.0.0.1:15420`），否则控制台无法确认配置是否生效并会拒绝保存。
 
 ## 每 bot 的 `tools.json`
 

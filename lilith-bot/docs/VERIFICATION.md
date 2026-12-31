@@ -1,7 +1,9 @@
-# 验收记录（v0.4.0）
+# 验收记录（当前 v0.5.0）
 
 日期：2026-12-31 · 环境：本地 macOS arm64（Go 1.27.5 于 /tmp/lilith-tools/go）；服务器 `<user>@<server-host>`
 （Linux 6.6 x86_64，1.6 GiB 内存）。
+
+> 说明：§1–§9 保留 v0.2.0 历史验收，§10 为 v0.4.0；当前最新版本（v0.5.0）结果见 §11。
 
 ## 1. 自动化测试
 
@@ -162,7 +164,32 @@ DRAGON_OK bot=gm bytes=23351 file=<generated>.png
 - `internal/app/style.go`：LLM rewrite 只在 report.Level medium/high 触发；新增 `TestShouldRewriteOnlyOnMediumOrHigh`。
 - 根仓库辅助脚本：Python 3.11+ 标准库迁 6 个 CLI（check/kaomoji-check/doctor/logs/bangumi-import/init-workspaces）；保留 JS：`validate-seed.mjs`、`session-dump.mjs`、`dev/echo.mjs`、DSH 插件入口 `index.js`/`src/**`、PM2 `ecosystem.config.cjs`；旧 `.mjs` 兼容入口保留 logs/bangumi-import/init-workspaces。
 - 回归结果（本地）：Go `gofmt -l` 空、`go vet ./...` 通过、`go test ./...` 与 `go test -race ./...` 全通过（**177 个 Test 函数**）；根 Node `npm run check` 通过、`npm test` **157 项（156 pass / 1 个既有平台跳过）**；Python unittest **16 项通过**；`python3 -B -m unittest discover -s test/scripts` 通过。
-- 服务器 Python 3.11.6 验证：新 `scripts/`、`test/scripts/`、`package.json` 同步到 `/home/ai_user/dsh-qq` 后，`python3 -B -m unittest discover -s test/scripts` 16 项通过；`node --test test/scripts/cli.test.mjs` 5 项通过；`python3 scripts/check.py`、`scripts/kaomoji_check.py`、`scripts/doctor.py`（无启用 bot 的预期输出）通过。顺带发现服务器 `src/` 有 423 个 macOS AppleDouble 文件 `._*` 干扰语法检查，已清理并在 `check.py` 中排除 `._*.js`（附测试）。
+- 服务器 Python 3.11.6 验证：新 `scripts/`、`test/scripts/`、`package.json` 同步到 `~/dsh-qq` 后，`python3 -B -m unittest discover -s test/scripts` 16 项通过；`node --test test/scripts/cli.test.mjs` 5 项通过；`python3 scripts/check.py`、`scripts/kaomoji_check.py`、`scripts/doctor.py`（无启用 bot 的预期输出）通过。顺带发现服务器 `src/` 有 423 个 macOS AppleDouble 文件 `._*` 干扰语法检查，已清理并在 `check.py` 中排除 `._*.js`（附测试）。
 - 服务器 Go 部署（`deploy/deploy.sh` 真实执行）：本地全量测试/vet→交叉编译→上传→远端 `doctor -live` 两 bot persona/TTS/dragon/Bangumi/QQ token/LLM/SearXNG 全部 OK→PM2 重启→`/readyz` 200（lili 2047 条/ gm 296 条历史，inbox=0）。服务器 `./lilith-bot style-check` 用新规则示例输出 medium（self-marker/comparative-emotion 命中）；`skills/lilith-persona/SKILL.md`（15946 字节）与新增 `references/anime-voice.md` 已只上传到服务器；私有人设未进入 Git。`lilith-bot` 约 21.6 MB、DSH `dsh-qq` 约 198 MB、searxng 约 40 MB。
 
-> 当前服务二进制版本：`0.4.0`（与 CHANGELOG 0.4.0 对齐；此前 v0.2.0/0.3.0 的验收记录保留为历史）。
+> 当前服务二进制版本：`0.5.0`（与 CHANGELOG 0.5.0 对齐；此前各版本的验收记录保留为历史）。
+
+## 11. v0.5.0 回归（DSH 侧边栏控制台 + 角色卡定时整合）
+
+### 本地自动化
+
+- Go：`gofmt -l .` 空、`go vet ./...` 通过、`go test ./... -count=1` 与 `go test -race ./... -count=1` 全通过，当前 **192 个 Test 函数**。新增覆盖：`config validate`、`memory-refresh`（提示词/绕过 autoUpdate/JSON 失败零 stdout/limit 4–1000/conv 归属）、`memory-targets`（kind 过滤/空 groups `[]`/不创建缺失 DB/凭据不泄漏）、`BuildUpdateJob` 规则、`Refresh` 专用 `prompts/refresh.md` 与 `Process` 抽取提示词分离、跨进程 flock 的 ctx 等待/超时，以及上述路径的 CLI 集成测试。
+- DSH 控制台：`node --check client.js`、`node --check index.js` 通过；`node --test test/*.test.js` **28 项全通过**（Host 21 + Client 静态契约 7）。覆盖凭据/基础设施字段隔离、TTS 继承/空值删除与隐藏字段保留、周期/时区/星期/DST 计算、保存 revision 冲突、校验失败不写 config 不重启、就绪失败回滚并二次重启、调度保存/补跑/逐群失败/手动刷新、HTTP Content-Type/错误码/路由，以及客户端字典完整性与主题 token。
+- 根仓库：`npm run check` 通过（dsh-qq Python 语法检查 + 控制台 Host/Client 语法）；`npm test` **185 项（184 pass / 1 个既有平台跳过）**，其中自动包含控制台 28 项；`python3 -B -m unittest discover -s test/scripts` 16 项通过。
+
+### 服务器真实部署与联调（DSH 0.4.0-rc.2 / Node 24.24.0）
+
+- `deploy/deploy.sh` 从规范编译、本地 vet/test、交叉编译、上传、原子替换、`doctor -live`、PM2 重启至 `/readyz` 全部通过；服务输出 `lilith-bot 0.5.0`，lili/gm 均 ready、inbox=0。部署保留了服务器 `config.json`、`data/` 与私有 `skills/`。
+- 控制台 bundle 复制为独立包后通过 `dsh plugin --profile qq add <dir>` 安装；profile 依赖记录为 `link:`，`dsh.profile.bundles` 自动追加 `@local/dsh-lilith-console`。DSH 刷新后 boot payload 列出该客户端模块，合并 client bundle 路由实际返回 200 且含插件代码。
+- `GET /api/lilith-console/state` 200：health 版本 0.5.0，lili/gm ready；state 有 64 个全局可编辑字段、2 个 bot、2 个已安装人设、4 个群目标（lili 2 / gm 2）、schedule 默认关闭；与真实 config 对照确认 appId/secretEnv/API key 等未出现在 state（由 Host 单测与真实只读夹具共同覆盖）。
+- 通过 DSH 的真实 `POST /api/lilith-console/config` 保存一次配置：候选先由 Go `config validate` 接受，`config.json` 从 revision `cba390a02ddf6138` → `40e8d5ef220f3766`，`config.json.console-backup`（0600）保留旧内容；PM2 重启后 `/readyz` HTTP 200，lili/gm 仍 ready，服务日志 21:00 后无 WARN/ERROR。
+- 发现并处理真实问题：`memory.updateMaxTokens=1600` 时，24 条窗口的真实 `memory-refresh` 返回空内容，CLI 报 `unexpected end of JSON input`（与历史 `memory.update.failed` 同类）；临时配置改为 4000 后成功（24 条/2 用户/3 卡）。因此把代码默认值与示例/DSH 表单默认值改为 4000，再通过控制台 API 将线上值 1600 → 4000，并同步生效。
+- 真实定时触发：用 API 保存“单群、24 条窗口、3 分钟后”的临时日程（schedule revision 2，`nextRunAt 2026-12-31T13:24:00Z`）。DSH Host 在 21:24 自动触发一次，`lastRun.trigger=scheduled`、`ok=true`，逐群 `updated`（messages=24, users=2, cards=3），`nextRunAt` 自动推进到次日同一槽位；随后改为最终日程。
+- 最终日程（revision 3）：启用、每日 `04:00`、周一至周日、`Asia/Shanghai`、lookback 80、4 个群；`nextRunAt 2026-12-31T20:00:00Z`（即 2027-01-01 04:00 CST）。随即通过 API 发起真实手动刷新：4 个群全部 `updated`，分别处理 80 条消息（users 2/2/2/1，cards 3/2/1/1），耗时约 11.0/14.2/8.3/6.6 秒；`nextRunAt` 未被手动运行改动，`running=null`，health 仍 ok。
+- 运行后只读检查：lili `memory.db` 有 5 张 live 卡/19 条版本，gm 2 张 live 卡；`memory.db` 旁 `.update.lock` 权限 0600。PM2：lilith-bot 约 21 MB、dsh-qq 约 206 MB、searxng 约 41 MB；`/readyz` 返回 0.5.0，lili 2104 条/gm 296 条历史，inbox=0。DSH err.log 21:00 后 0 条新错误。
+
+### 未验证与边界
+
+- **真实浏览器视觉/交互未验收**：本机 CUA 对 Chrome 的授权请求等待超时，无法读取/截图页面；遵循 DSH 验证规范没有伪造预览或用替代渲染器冒充视觉验收。已确认的是：DSH boot payload 列出客户端、合并 bundle 实际可下载、Host API 有真实请求成功、Client 语法与 28 项契约测试通过。需要人在已连接的 DSH 页面刷新一次后确认侧边栏“莉莉丝控制台”的浅/深色外观、键盘交互与表单行为。
+- 角色卡仍是 `internal/memory` 的整卡（content + 版本历史）模型；本版接入“定期整合”提示词、独立刷新入口、跨进程串行锁与持久化 schedule/一次补跑，没有实现 `CARD-SCHEDULING.md` 中列出的 facts 层、抽取/刷新双游标、expected-version CAS、按 run 回滚等后续项。
+- 控制台只编辑白名单内的日常配置；凭据、bot 增删、网关/管理端口/路径、日志落点、外部 MCP 配置仍由 `config.json` 运维管理。

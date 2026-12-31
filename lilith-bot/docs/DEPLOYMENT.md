@@ -74,7 +74,7 @@ Go 的 `config.json` 不进仓库；用 `deploy/config.example.json` 按服务�
 - Node：服务器原有 24.18.0 低于 DSH 0.4 要求的 `^24.22.3 || >=26.13.1`。已通过 nvm 安装 **Node 24.24.0**，并把 nvm 默认别名指向它；原 24.18.0 保留可回退。PM2 的 DSH 进程解释器已指向 `~/.nvm/versions/node/v24.24.0/bin/node`。
 - DSH：在新 Node 下 `npm install -g @deepseek-ai/dsh@0.4.0-rc.2`；`dsh --version` → `0.4.0-rc.2`（旧 Node 下仍保留 0.2.2-rc.5 全局包）。
 - dsh-qq 插件：`package.json` 的 `engines` 更新为 `node: ^24.22.3 || >=26.13.1`、`dsh: ^0.4.0-rc.2`；`index.js` 注入 `sessionData`；`src/agent/channel.js` 把非空历史 seed 改为 `sessionData.create(...)` + `ctx.agents.createFromData(...)`（空历史仍用 `ctx.agents.create`）。旧接口 `agents.create({seed})` 在 DSH 0.4 会抛 `AGENT_INVALID_OPTIONS`。
-- profile：`~/.dsh/profiles/qq` 保持 3 个 bundle（base/web-app/@local/dsh-qq）与 `link:/home/<user>/dsh-qq`；已用新 Node 环境执行 `dsh plugin --profile qq install` 刷新依赖（link 不变）；`dsh --profile qq --dump-config` 正常；启动 smoke 无 `invalid plugin`/`incompatible-version`/`AGENT_INVALID_OPTIONS`，只输出预期的 `no enabled QQ bot`（两 bot 已禁用）。
+- profile：`~/.dsh/profiles/qq` 在升级时保持 3 个 bundle（base/web-app/@local/dsh-qq）与 `link:/home/<user>/dsh-qq`；已用新 Node 环境执行 `dsh plugin --profile qq install` 刷新依赖（link 不变）；`dsh --profile qq --dump-config` 正常；启动 smoke 无 `invalid plugin`/`incompatible-version`/`AGENT_INVALID_OPTIONS`，只输出预期的 `no enabled QQ bot`（两 bot 已禁用）。v0.5.0 追加第 4 个 bundle `@local/dsh-lilith-console`，见 §6。
 - PM2：旧 `dsh-qq` 进程（旧解释器）已删除并由 `deploy/ecosystem.config.cjs`（`DSH_QQ_NODE` 指新 Node）重建；当前 `dsh-qq online` 实为 **DSH 0.4.0-rc.2 Web 宿主**（端口 15419），无 QQ bot 网关连接。
 - 备份（升级前）：`~/backups/dsh-home-before-040-<时间>.tgz`、`~/backups/dsh-qq-src-before-040-<时间>.tgz`。DSH 0.4 的 workspace 存储域 v3 **不向后兼容**：回滚 DSH 必须同时恢复 `~/.dsh` 备份、旧 dsh-qq 源码与旧 Node/旧 DSH；Go 服务不受影响。
 
@@ -111,3 +111,20 @@ PM2_HOME=/home/<user>/.pm2 pm2 startOrRestart deploy/ecosystem.config.cjs --upda
 ```
 
 （当前服务器上的 Go 两个 bot 与其 data/ 是独立事实源；回滚 DSH 不影响 Go。）
+
+## 6. DSH 侧边栏控制台与定时角色卡刷新（v0.5.0）
+
+- 先部署 Go 0.5.0：`deploy/deploy.sh` 会带上 `config validate`、`memory-refresh`、`memory-targets` 与新的 `prompts/refresh.md`。控制台依赖这些 CLI；`admin.enabled=true` 且 `admin.listen` 保持 loopback（默认 `127.0.0.1:15420`），保存配置后用它确认 `/readyz`。
+- 把仓库根的 `dsh-lilith-console/` 复制到服务器（如 `~/dsh-lilith-console`），在 Node 24 路径下安装为当前 profile bundle：
+
+```bash
+export PATH="$HOME/.nvm/versions/node/v24.24.0/bin:$PATH" DSH_HOME="$HOME/.dsh"
+dsh plugin --profile qq add "$HOME/dsh-lilith-console"
+cat "$HOME/.dsh/profiles/qq/package.json"     # 依赖应为 link:，bundles 应包含 @local/dsh-lilith-console
+```
+
+- 安装前备份 `~/.dsh/profiles/qq`（本次为 `~/backups/qq-profile-before-lilith-console-*.tgz`）。DSH Web 进程读取到新 profile 后，新页面会出现侧边栏 **莉莉丝控制台**；如页面未刷新，刷新浏览器一次或重启 `dsh-qq` PM2 进程。
+- 控制台 Host 默认按 `$HOME/lilith-bot`、其 `config.json`、`lilith-bot` 二进制和 PM2 app `lilith-bot` 工作；可用 [dsh-lilith-console/README.md](../../dsh-lilith-console/README.md) 中的 `LILITH_*`/`PM2_HOME` 环境变量覆盖。DSH Host 进程的 `HOME`/`PATH`/`PM2_HOME` 必须能执行 `pm2`，并允许读取配置与数据目录。
+- 常规配置保存链路：候选 `config.json` → Go `config validate` → 原子替换（旧值写 `config.json.console-backup`，0600）→ `pm2 restart lilith-bot --update-env` → `/readyz` 核对；失败自动写回旧配置并重启。不要在生产设置 `LILITH_CONSOLE_RESTART=none`。
+- 定时设置保存在 `$DSH_HOME/lilith-console/state.json`（0600）。默认关闭、未选群；保存时由界面选群（来自 `memory-targets`），可改时间/星期/时区/lookback。漏跑只补一次；同一 Host 同时只跑一轮；手动刷新不改下一槽位；DSH Host 停机期间不触发。
+- v0.5.0 真实部署与验收记录见 [VERIFICATION.md](VERIFICATION.md) §11：线上已安装该 bundle，日程为每日 `04:00 Asia/Shanghai` 对已选的 4 个群生效，`memory.updateMaxTokens` 已同步为 4000。控制台回滚只需停用/移除 bundle 并恢复 profile 备份；Go 服务与 `state.json` 不受影响。

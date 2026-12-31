@@ -9,7 +9,9 @@ QQ 机器人「莉莉丝」的 Go 重构版：一个低内存、可交叉编译�
 - 人设（**仅服务器部署，不进 Git**）：`skills/lilith-persona/SKILL.md`（去 DeepSeek 鱼味版）与 `skills/zhao-yuxuan/SKILL.md`（GM 人设版）；通用渠道操作手册内嵌在二进制里。
 - 多 bot 模块化配置：`bots[]` 可分别指定 `persona`、per-bot `tts` 覆盖（如 lili=clone、gm=design/200 字）、`model/reasoning/maxTokens`；`qq_dragon_image` 只对 `dragon.botId` 指定的 bot 暴露；两个 bot 共 22 MB RSS 实测。
 - 记忆卡：每会话 `chat:<conv_key>`、每群成员 `user:<conv_key>:<user_id>`，prompt 注入、工具读写、
-  回合结束异步抽取、版本历史；同一套数据通过 `memory-mcp` 暴露给 DSH。
+  回合结束异步抽取、版本历史；同一套数据通过 `memory-mcp` 暴露给 DSH。定时/手动“角色卡整合”
+  （`memory-refresh`）使用独立的 `prompts/refresh.md`，在 `flock` 下与自动抽取串行，避免两者同时
+  基于旧卡写回；它绕过 `memory.autoUpdate`，但仍要求 `memory.enabled`。
 - 工具：`qq_send_message` / `qq_send_image` / `qq_send_voice` / `qq_send_card` / `qq_sticker` /
   `qq_kaomoji` / `qq_find_images` / `qq_search_history` / `qq_list_chats` / `view_image` /
   `web_search` / `web_fetch` / `qq_bangumi_search` / `qq_bangumi_random` / `qq_bangumi_subject` / `qq_bangumi_character` /
@@ -56,14 +58,14 @@ cp deploy/config.example.json config.json   # 改路径/凭据环境变量名
 ## 目录
 
 ```
-cmd/lilith-bot/          CLI: run | doctor | style-check | memory-mcp | import-legacy | version
+cmd/lilith-bot/          CLI: run | doctor | style-check | memory-mcp | memory-refresh | memory-targets | config validate | import-legacy | version
 internal/qq/             认证、REST（群/单聊/频道/私信/上传/素材）、WebSocket 状态机、入站规范化
 internal/outbound/       幂等出站、被动 seq、切分、markdown→text 回退、outbox、主动降级
 internal/agent/          persona+渠道手册、历史注入、LLM 工具循环、steer、最终去重、质检
 internal/llm/            OpenAI 兼容 SSE 客户端（聚合 content/reasoning_content/tool_calls）、重试
 internal/runtime/        SQLite inbox → 每会话 actor；批处理/ambient/rest/命令/插入
 internal/store/          SQLite schema：dedup inbox history chats outbox passive backlog kv
-internal/memory/         记忆卡、异步抽取、MCP stdio 服务（memory-mcp 子命令）
+internal/memory/         记忆卡、自动抽取、定期整合（Refresh + refresh.md）、更新 flock、MCP stdio
 internal/tools/          工具体系：内置工具 + 每 bot 开关 + 外部 MCP 适配
 internal/external/       MCP stdio 插件客户端与管理器（热加载/重启/超时/串行）
 internal/media/          入站图、缓存、贴纸库、aigengtu、kaomoji、TTS、Bangumi、Dragon、找图
@@ -91,6 +93,7 @@ deploy/                  PM2 配置、示例配置、发布脚本
 - 上线步骤与回滚见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
 - **当前部署状态**：LILI 与 GM 都已由本 Go 服务承载；DSH 已升级到 0.4.0-rc.2（Node 24.24.0），仓库根目录的 dsh-qq 插件已适配并保留，但 DSH 的 QQ 配置里两个 bot 均已禁用（避免双网关）。
 - **DSH 插件**：本仓库根目录仍包含适配 DSH 0.4 的 dsh-qq（`engines.dsh: ^0.4.0-rc.2`，历史 seed 用 `sessionData.create` + `agents.createFromData`）；升级依据见 docs/design/DSH-UPGRADE.md。
+- **DSH 侧边栏控制台**：根目录的 `dsh-lilith-console/`（独立 bundle）提供“莉莉丝控制台”，供不手改文件的人编辑 lilith-bot 日常配置并同步到运行中的 PM2 服务，同时按已选群配置角色卡定时刷新。DSH Host 调用本服务的 `config validate` / `memory-targets` / `memory-refresh`，保存配置时按“候选校验 → 原子替换 → PM2 重启 → `/readyz` 核对 → 失败回滚重启”执行。安装/字段范围/环境变量见 [dsh-lilith-console/README.md](../dsh-lilith-console/README.md)；先例与后续改进见 [docs/design/CARD-SCHEDULING.md](docs/design/CARD-SCHEDULING.md)。
 - **去鱼味与二次元气息**：人设 skill 私有升级（不提交 Git）；`internal/style` 扩到 45 条规则（新增 staccato / single-cut / apology / translationese / anime-template 等分类）。默认仍只做低误伤 sanitize，`style.rewrite=true` 时只在 `medium`/`high` 命中触发一次改写，避免低命中导致每条闲聊多一次模型调用。公开调研与可引用来源见 [docs/design/STYLE-RESEARCH.md](docs/design/STYLE-RESEARCH.md)。`reasoning_effort` 的 A/B 顺序与成本提醒见该文档：`none` 才关思考，`low/high/max` 仍开思考；纯闲聊可试 `low`/`none`，工具/查证保持 `high`。
 - **辅助脚本**：仓库根的 `dsh-qq` 辅助脚本多数已迁 Python（3.11+ 标准库），DSH 插件入口与少数 Node 强耦合工具保留 JS，详见根目录 README 与 `scripts/README.md`；Go 运行时本身不含 JS。
 
@@ -111,5 +114,6 @@ rest-resume/记忆注入/steer 插入/收件箱 drain）、store（重启持久�
 正例/低误伤/二次元正常台词不误报/sanitize 幂等/改写 prompt 与 testdata 一致）、logging（脱敏/截断/轮转/
 异步丢弃计数）、config（默认/env 覆盖/校验/per-bot TTS 非法类型与嵌套指针深拷贝）、external
 （MCP 分页工具/超时重启/热加载/环境最小化/24 用例）、app（装配/管理端点/单实例锁/rewrite 仅 medium+）、
-legacy（旧工作区幂等导入）。当前共 **177 个 Go Test 函数**（`go test -race ./...` 全通过）；根目录 Node 插件
+legacy（旧工作区幂等导入）、console（`config validate`、`memory-refresh` 的整合提示词/绕过 autoUpdate/锁、
+`memory-targets` 的 kind 过滤与不创建 DB、逐群刷新/跳过/失败）。当前共 **192 个 Go Test 函数**（`go test -race ./...` 全通过）；根目录 Node 插件
 157 项（156 pass/1 skip）与 16 项 Python CLI 测试另行覆盖。
