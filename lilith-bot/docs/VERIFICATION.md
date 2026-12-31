@@ -148,3 +148,8 @@ DRAGON_OK bot=gm bytes=23351 file=<generated>.png
 - 敏感信息：推送候选与历史对象扫描无真实服务器 IP、用户名、appId、真实群 openid、私有密钥；公开文档与 `deploy/config.example.json` 使用占位符。
 - **干净克隆验收**：从 GitHub clone 到临时目录（depth 1）后：只含 `lilith-bot/skills/README.md`；`go vet ./...`、`go test ./... -count=1` 全部 Go 包通过；根目录 `npm test` 154 pass / 1 skipped / 0 fail。
 - 服务器最终状态（补记）：`lilith-bot online ~20 MB`（lili+gm 均 ready，inbox=0）；`dsh-qq online ~196–268 MB`（DSH 0.4.0-rc.2，Node 24.24.0，两 bot 在 DSH 配置中 disabled）；`searxng online ~39 MB`。
+
+## 9. 部署脚本实测（`deploy/deploy.sh`）
+
+- 初次实测发现脚本在本地 `go test` 前就导出了 `GOOS=linux GOARCH=amd64`，导致测试二进制在本机无法执行；已把交叉编译环境变量限制到 build 阶段（`fix(deploy): run local tests on the host platform before cross-compiling`）。
+- 修复后在服务器端完整执行：本地 vet/test → linux/amd64 构建 → 上传 release → 远端原子替换二进制/scripts/plugins/docs/skills → `doctor -live`（两 bot persona/TTS/dragon/Bangumi + QQ token + LLM + SearXNG 全部 OK）→ `export LILITH_BOT_TARGET` + `cd $TARGET` → `pm2 startOrRestart` → `/readyz` 200（lili、gm 均 ready，inbox=0）。PM2 显示 `lilith-bot online ~21 MB`、`dsh-qq online ~196 MB`（DSH 0.4.0-rc.2）、`searxng online ~40 MB`；部署没有触碰远端 `config.json`/`data/` 与 DSH 网关配置。
