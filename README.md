@@ -1,5 +1,10 @@
 # dsh-qq
 
+> **仓库结构（2026-12）**
+> - `lilith-bot/`：独立 Go 运行时，生产中的 LILI（莉莉丝）与 GM 两个 QQ 机器人都由它承载（频道/群/单聊、去重与可插入回合管线、记忆卡、可插拔 MCP 工具）。见 [lilith-bot/README.md](lilith-bot/README.md)。
+> - 根目录的 `dsh-qq`：DeepSeek Harness QQ 通道插件，已适配 **DSH 0.4.0-rc.2**（Node `^24.22.3 || >=26.13.1`）。DSH 侧的 QQ bot 当前均已停用（由 Go 服务承载），插件保留用于 DSH 原生托管场景。
+> - 人设文件不在本仓库：`skills/lilith-persona/`、`skills/zhao-yuxuan/` 等只部署到服务器。
+
 DeepSeek Harness 的 QQ 通道插件（Host-only bundle）。用 QQ 官方机器人账号
 （appId + secret）连上网关，把群聊和私聊变成 DSH 会话：
 
@@ -290,8 +295,8 @@ workspaces/<bot>/.dsh/skills/<persona>/SKILL.md
 ```
 
 `skill-filesystem` 扫描 `<projectRoot>/.dsh/skills`，每个 bot 工作区互相隔离。
-仓库里的 `skills/lilith-persona/` 是一个可选示例；不需要就删掉，或在 `AGENTS.md`
-里引用你自己的 skill。
+人设文件是私有内容，**不随本仓库发布**；请把 `skills/<persona>/SKILL.md` 放到对应 bot 的工作区，
+或在本地/服务器工作目录提供后部署。
 
 ## 测试
 

@@ -1,9 +1,9 @@
-node_modules/
-runtime/
-state/
-workspaces/
-logs/
-tmp/
+/node_modules/
+/runtime/
+/state/
+/workspaces/
+/logs/
+/tmp/
 *.log
 config.json
 .env
@@ -16,11 +16,14 @@ config.json
 .env.local
 .env.*.local
 *.tgz
-coverage/
-.nyc_output/
+/coverage/
+/.nyc_output/
 
 # Local-only Tencent QQ Bot OpenAPI snapshot (copyright belongs to Tencent).
 skills/qq-api-v2/
+# Personas/private character data are server-only; never publish them.
+/skills/lilith-persona/
+/skills/zhao-yuxuan/
 
 # Never commit the meme archive or its subsets: third-party images/captions.
 /aigengtu_deepseek_archive/
