@@ -1,0 +1,46 @@
+{
+  "name": "@local/dsh-lilith-console",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Lilith console for DSH: edit and apply lilith-bot configuration from the sidebar, and schedule per-group character-card refreshes.",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "locale/*.json",
+    "icon.svg",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
+    }
+  },
+  "scripts": {
+    "check": "node --check index.js && node --check client.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": "^0.4.0-rc.2"
+  },
+  "license": "MIT"
+}

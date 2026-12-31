@@ -1,0 +1,4 @@
+# lilith-console bundle patch: one Host row that also owns the browser half.
+- insert:
+    - id: lilith-console
+      name: '@local/dsh-lilith-console'

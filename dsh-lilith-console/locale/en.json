@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Lilith console",
+    "description": "Adds the Lilith console to the left sidebar for people who prefer not to edit files by hand. Edit day-to-day lilith-bot settings (model, bots, group chat, memory, style, voice and features), save them to config.json after lilith-bot validates the candidate, then restart lilith-bot through PM2 so the running service uses them; the restart briefly interrupts replies. Also schedule character-card refresh for selected groups at a chosen time, weekdays and time zone, with a manual refresh and per-run results. The schedule persists under DSH_HOME; it needs the new lilith-bot CLI commands, memory.enabled, and an admin loopback endpoint for apply verification. Credential and infrastructure fields stay in the operator-managed config.json. Turning this plugin off removes the sidebar page, its routes and the scheduler."
+  }
+}
