@@ -1,4 +1,4 @@
-# 验收记录（v0.2.0）
+# 验收记录（v0.4.0）
 
 日期：2026-12-31 · 环境：本地 macOS arm64（Go 1.27.5 于 /tmp/lilith-tools/go）；服务器 `<user>@<server-host>`
 （Linux 6.6 x86_64，1.6 GiB 内存）。
@@ -164,3 +164,5 @@ DRAGON_OK bot=gm bytes=23351 file=<generated>.png
 - 回归结果（本地）：Go `gofmt -l` 空、`go vet ./...` 通过、`go test ./...` 与 `go test -race ./...` 全通过（**177 个 Test 函数**）；根 Node `npm run check` 通过、`npm test` **157 项（156 pass / 1 个既有平台跳过）**；Python unittest **16 项通过**；`python3 -B -m unittest discover -s test/scripts` 通过。
 - 服务器 Python 3.11.6 验证：新 `scripts/`、`test/scripts/`、`package.json` 同步到 `/home/ai_user/dsh-qq` 后，`python3 -B -m unittest discover -s test/scripts` 16 项通过；`node --test test/scripts/cli.test.mjs` 5 项通过；`python3 scripts/check.py`、`scripts/kaomoji_check.py`、`scripts/doctor.py`（无启用 bot 的预期输出）通过。顺带发现服务器 `src/` 有 423 个 macOS AppleDouble 文件 `._*` 干扰语法检查，已清理并在 `check.py` 中排除 `._*.js`（附测试）。
 - 服务器 Go 部署（`deploy/deploy.sh` 真实执行）：本地全量测试/vet→交叉编译→上传→远端 `doctor -live` 两 bot persona/TTS/dragon/Bangumi/QQ token/LLM/SearXNG 全部 OK→PM2 重启→`/readyz` 200（lili 2047 条/ gm 296 条历史，inbox=0）。服务器 `./lilith-bot style-check` 用新规则示例输出 medium（self-marker/comparative-emotion 命中）；`skills/lilith-persona/SKILL.md`（15946 字节）与新增 `references/anime-voice.md` 已只上传到服务器；私有人设未进入 Git。`lilith-bot` 约 21.6 MB、DSH `dsh-qq` 约 198 MB、searxng 约 40 MB。
+
+> 当前服务二进制版本：`0.4.0`（与 CHANGELOG 0.4.0 对齐；此前 v0.2.0/0.3.0 的验收记录保留为历史）。
