@@ -90,3 +90,4 @@
 ### 回归
 - Go：177 个 Test 函数，`go test ./...`、`go test -race ./...`、`go vet ./...`、`gofmt` 通过。
 - Node：`npm run check` 通过；`npm test` 157 项（156 pass、1 个平台跳过）；Python CLI unittest 16 项通过。
+- 服务器验证（Python 3.11.6 + Node 24.24.0 + DSH 0.4.0-rc.2）：16 项 Python CLI 测试、5 项 CLI Node 测试通过；`check.py` 排除 macOS `._*` 资源叉后通过。`deploy/deploy.sh` 实测部署新二进制与私有 persona，`doctor -live` 全部 OK，`/readyz` 200；服务器 `style-check` 命中新规则。人设只上传服务器、不进 Git（`_SKILL.md` 等 AppleDouble 清理后仅剩正式文件）。
