@@ -24,6 +24,6 @@ plugins/*/venv/
 skills/**
 !skills/README.md
 # local staging of legacy GM persona / personal data
-legacy/
-gm-persona-src/
+/legacy/
+/gm-persona-src/
 /docs/audit/
