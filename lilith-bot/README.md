@@ -1,0 +1,110 @@
+# lilith-bot
+
+QQ 机器人「莉莉丝」的 Go 重构版：一个低内存、可交叉编译的独立服务，取代 Node/DSH
+插件 dsh-qq 的 QQ 边缘与 Agent 运行时。功能以 dsh-qq 为基线，并在协议正确性、去重、
+插入式对话、权限、日志、频道支持上重做。
+
+- 语言/部署：Go 1.27，静态二进制（linux/amd64），无 Node 常驻进程、无 CGO、无 DSH 运行时依赖。
+- 会话类型：**群聊 @ / 群聊全量（ambient）/ 单聊 C2C / 频道 @（AT_MESSAGE_CREATE）/ 频道全量（私域）/ 频道私信**。
+- 人设（**仅服务器部署，不进 Git**）：`skills/lilith-persona/SKILL.md`（去 DeepSeek 鱼味版）与 `skills/zhao-yuxuan/SKILL.md`（GM 的赵宇轩风格版）；通用渠道操作手册内嵌在二进制里。
+- 多 bot 模块化配置：`bots[]` 可分别指定 `persona`、per-bot `tts` 覆盖（如 lili=clone、gm=design/200 字）、`model/reasoning/maxTokens`；`qq_dragon_image` 只对 `dragon.botId` 指定的 bot 暴露；两个 bot 共 22 MB RSS 实测。
+- 记忆卡：每会话 `chat:<conv_key>`、每群成员 `user:<conv_key>:<user_id>`，prompt 注入、工具读写、
+  回合结束异步抽取、版本历史；同一套数据通过 `memory-mcp` 暴露给 DSH。
+- 工具：`qq_send_message` / `qq_send_image` / `qq_send_voice` / `qq_send_card` / `qq_sticker` /
+  `qq_kaomoji` / `qq_find_images` / `qq_search_history` / `qq_list_chats` / `view_image` /
+  `web_search` / `web_fetch` / `qq_bangumi_search` / `qq_bangumi_random` / `qq_bangumi_subject` / `qq_bangumi_character` /
+  `qq_dragon_image` / `memory_*`；外部 MCP 插件（`plugins/<name>/plugin.json`）即插即用；
+  每 bot 的 `tools.json` 热加载开关。
+
+## 快速开始
+
+```bash
+go build -o lilith-bot ./cmd/lilith-bot
+cp deploy/config.example.json config.json   # 改路径/凭据环境变量名
+./lilith-bot doctor -config config.json -live
+./lilith-bot run -config config.json
+```
+
+凭据只放在 `envFile`（例如 `~/.dsh/.env`）：
+
+| 变量 | 用途 |
+|---|---|
+| `QQ_LILI_SECRET` | 莉莉丝 bot 的 app secret（`secretEnv` 缺省时按 bot id 推导为 `QQ_<ID>_SECRET`） |
+| `OPENCODE_API_KEY` | OpenAI 兼容 LLM 调用密钥（默认 `https://opencode.ai/zen/go/v1`、`deepseek-v4.1-flash`） |
+| `BOT_OPENID` / `GM_OPENID` | bot 的群/C2C openid（用于 `<@...>` 判定；也可从 mentions.is_you 得到） |
+| `MIMO_API_KEY` | MIMO TTS（可选） |
+
+`config.json` 的额外字段与默认值见 [docs/CONFIG.md](docs/CONFIG.md)。
+
+## 与 dsh-qq 的功能对照
+
+| 能力 | dsh-qq（旧） | lilith-bot（新） |
+|---|---|---|
+| 群 @ / 群全量 / C2C | 有 | 有（规范化后按 `msg_id+msg_idx` 持久去重） |
+| 频道 @ / 频道全量 / 频道私信 | 无 | 有（协议层入站 + 出站 `/channels`、`/dms`；全量/私信需相应权限） |
+| 入站去重 | 无 | SQLite 持久 dedup，重启保留，事务提交成功后才推进 resume seq |
+| 回合中收到新消息 | 堆到下回合 | **插入当前回合**：流可中断重试，工具边界 `TakeSteer` |
+| 工具先发一部分 | 可，但最终文本会再发一次 | 可；最终文本去重、同 turn+同内容出站幂等 |
+| 被动回复 | 内存态、C2C 错按 5、先占号 | SQLite 持久 `msg_id→seq`，群 5 / C2C 4，区分失败语义 |
+| 会话 / 历史 / 压缩后检索 | 会话在 DSH、history.jsonl | SQLite history + 镜像 JSONL + `qq_search_history`；按预算注入 |
+| 人设 / 去鱼味 | SKILL 需手动且与 AGENTS 冲突 | 重写 SKILL + 诊断/改写参考；确定性固定规则 + 可选 LLM 改写 |
+| 图片 / 贴纸 / 颜文字 / Bangumi / TTS / Dragon / 找图 | Node 实现 | Go 重写，修 SSRF 固定 IP、流式大小限制、路径越权、NSFW 过滤覆盖等 |
+| 工具开关 / 扩展 | DSH 全局工具 + tools.json | 每 bot `tools.json` 热加载；内置工具 + 外部 MCP stdio 插件热加载/重启 |
+| 日志 | 同步文本 / PM2 | slog JSON、异步有界队列（满则丢弃并计数）、轮转、字段脱敏/截断、`/metrics` |
+| 记忆 | 无 | 记忆卡（chat/user）+ 注入 + 工具 + 异步抽取 + MCP（可选） |
+
+## 目录
+
+```
+cmd/lilith-bot/          CLI: run | doctor | style-check | memory-mcp | import-legacy | version
+internal/qq/             认证、REST（群/单聊/频道/私信/上传/素材）、WebSocket 状态机、入站规范化
+internal/outbound/       幂等出站、被动 seq、切分、markdown→text 回退、outbox、主动降级
+internal/agent/          persona+渠道手册、历史注入、LLM 工具循环、steer、最终去重、质检
+internal/llm/            OpenAI 兼容 SSE 客户端（聚合 content/reasoning_content/tool_calls）、重试
+internal/runtime/        SQLite inbox → 每会话 actor；批处理/ambient/rest/命令/插入
+internal/store/          SQLite schema：dedup inbox history chats outbox passive backlog kv
+internal/memory/         记忆卡、异步抽取、MCP stdio 服务（memory-mcp 子命令）
+internal/tools/          工具体系：内置工具 + 每 bot 开关 + 外部 MCP 适配
+internal/external/       MCP stdio 插件客户端与管理器（热加载/重启/超时/串行）
+internal/media/          入站图、缓存、贴纸库、aigengtu、kaomoji、TTS、Bangumi、Dragon、找图
+internal/style/          去 AI 味 / DeepSeek 鱼八股检测器、安全 sanitize、改写 prompt
+internal/safefetch/      SSRF 安全下载（固定 IP 拨号、重定向复检、流式上限）
+internal/search/         SearXNG 搜索 / 网页正文抓取
+internal/config/         默认值、JSON + env/.env、路径解析、校验
+internal/logging/        异步日志、轮转、脱敏、截断
+internal/app/            装配、生命周期、管理端点、维护任务、flock 单实例锁
+skills/lilith-persona/   人设 SKILL 与去鱼味/humanize 参考
+docs/                    架构、配置、部署、DSH/MCP、记忆设计（内部 audit 不在 Git 发布）
+skills/                  # 真实人设文件被 .gitignore 排除；仓库只提交 skills/README.md
+deploy/                  PM2 配置、示例配置、发布脚本
+```
+
+## 运维要点
+
+- 管理端点只绑 loopback：`GET /healthz`、`/readyz`（全部 bot 网关 READY 才 200）、`/metrics`（Prometheus 文本）、`/debug/pprof/`。
+- 单实例保护：每 bot `data/bots/<id>/LOCK` 用 `flock`，第二个进程启动会失败退出，避免重复回复。
+- 崩溃恢复：启动时把未 ack 的 inbox 行重新投递；同一 trigger 已有 terminal 出站的回合不会重跑；
+  网关 resuming 从“已处理”的上一个 seq 继续，因此既不丢也不重复。
+- 维护周期：图片/贴纸/缓存清理 + dedup/passive 过期清理每 `images.pruneIntervalMinutes` 分钟一次，启动后 20 秒先跑一次。
+- 迁入旧数据：`lilith-bot import-legacy -config config.json -bot lili -legacy /home/<user>/dsh-qq/workspaces/lili`
+  （先停 Go bot；拷贝图片/贴纸/tools.json，按旧 history.jsonl 重建 SQLite 与镜像，可重复执行不重复导入）。
+- 上线步骤与回滚见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
+- **当前部署状态**：LILI 与 GM 都已由本 Go 服务承载；DSH 已升级到 0.4.0-rc.2（Node 24.24.0），仓库根目录的 dsh-qq 插件已适配并保留，但 DSH 的 QQ 配置里两个 bot 均已禁用（避免双网关）。
+- **DSH 插件**：本仓库根目录仍包含适配 DSH 0.4 的 dsh-qq（`engines.dsh: ^0.4.0-rc.2`，历史 seed 用 `sessionData.create` + `agents.createFromData`）；升级依据见 docs/design/DSH-UPGRADE.md。
+
+## 测试
+
+```bash
+go vet ./...
+go test ./... -count=1
+go test -race ./... -count=1
+```
+
+测试覆盖：token/网关/REST/入站规范化（46 项）、outbound（被动额度/C2C 4/幂等/重试/MD 回退/图片上传）、
+agent 循环（工具先发/最终去重/steer 中断/ambient/质量重试）、runtime（去重/频道/单聊/ambient 防抖/
+rest-resume/记忆注入/steer 插入/收件箱 drain）、store（重启持久去重/inbox/outbox）、memory（卡片版本/
+预算/作用域/抽取校验/MCP）、tools（每 bot 开关/热加载/路径越权/外部工具/卡片校验）、safefetch（私网/
+保留地址/重定向复检/大小/类型）、llm（SSE 聚合/工具调用/重试/401 不重试/中断）、media（SSRF 入站、
+图片命名、贴纸升级/字节上限、aigengtu、kaomoji、TTS、Bangumi、Dragon、找图）、style（每类规则/低误伤/
+sanitize 幂等）、logging（脱敏/截断/轮转/异步丢弃计数）、config（默认/env 覆盖/校验）、external
+（MCP 分页工具/超时重启/热加载/环境最小化/24 用例）、app（装配/管理端点/单实例锁）、legacy（旧工作区幂等导入）。

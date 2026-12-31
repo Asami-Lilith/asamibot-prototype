@@ -1,0 +1,126 @@
+# 验收记录（v0.2.0）
+
+日期：2026-12-31 · 环境：本地 macOS arm64（Go 1.27.5 于 /tmp/lilith-tools/go）；服务器 `<user>@<server-host>`
+（Linux 6.6 x86_64，1.6 GiB 内存）。
+
+## 1. 自动化测试
+
+| 检查 | 结果 |
+|---|---|
+| `go vet ./...` | 通过（无输出） |
+| `gofmt -l .` | 通过（无输出） |
+| `go test ./... -count=1` | 全部包通过（168 个 Test 函数；见下） |
+| `go test -race ./... -count=1` | 全部包通过（含 concurrent cache/external/runtime/media 等） |
+| 交叉编译 `GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build` | 通过；13 MB 静态 ELF |
+
+各包 Test 函数数（共 168）：`agent` 7、`app` 1、`config` 3、`external` 24、`legacy` 1、`llm` 6、`logging` 2、
+`media` 35（`-race -count=3` 通过）、`memory` 3、`outbound` 7、`qq` 46、`runtime` 6、`safefetch` 4、`store` 4、
+`style` 15（28 条规则样本）、`tools` 4。无测试文件的小包：`cache`、`metrics`、`model`、
+`ratelimit`、`search`（由使用方集成路径覆盖：runtime/agent 走真实 httptest 服务、store 用真实 SQLite）。
+
+### 重点覆盖
+- 旧审计 01（协议）：token 提前刷新/字符串 expires_in/HTTP200 业务码/单飞/Invalidate；四种会话 SendMessage 的
+  URL、msg_type、被动 msg_seq、multipart；错误码分类（err_code 优先/HTTP200）；401 只重放一次；close code 分流；
+  resume 使用“已处理 seq”；重复 s 不重放；op9 重新 IDENTIFY；zlib 帧；NormalizeInbound 的六类事件、bot 自身过滤、
+  msg_idx 去重、@all、附件。→ `internal/qq/*_test.go`。
+- 旧审计 02（运行时/工具）：入站去重（重复事件只产生一次历史+一次回合，且跨重启），同 msg_id 不同 msg_idx 放行；
+  频道/单聊/群隔离；ambient 禁用不回复、启用时防抖并一次性带两条进模型（纯文本=沉默，不发送）；工具先发+最终文本
+  去重；final=true 工具结束回合不再调用模型；steer 中断流并重试时模型请求含【回合进行中插入的新消息】；
+  rest 期间只存不答，#resume 注入 backlog；记忆卡注入（只带当前发言人用户卡，不泄他人卡）；工具零越权 + 路径
+  realpath/符号链接；每 bot tools.json 热加载；旧工具行为不存在越权参数（工具不再接受 botId/target）。→
+  `internal/agent/loop_test.go`、`internal/runtime/runtime_test.go`、`internal/tools/tools_test.go`。
+- 旧审计 03（媒体/扩展）：入站 SSRF 拒绝与允许测试（私有/保留地址、重定向到 localhost 复检、大小上限、
+  内容类型）；图片重复同字节命名不覆盖；贴纸升级（count≥2 或 sender≥2）、总量/年龄清理；aigengtu 过滤/NaN/
+  路径逃逸；kaomoji 9×12/排除；TTS 三种模式请求体与密钥脱敏；Bangumi fixture schema 全查询带 nsfw=0/命令解析/
+  tag 归一/NSFW 错误；Dragon 假脚本最小环境/越界拒绝/超时；找图安全下载。→ `internal/media/*_test.go`。
+- 旧审计 04（测试/部署）：部署脚本改为先 vet/test 后上传；新增 `doctor -live`；管理端点健康/指标/单实例锁；
+  日志脱敏/截断/轮转/异步；配置 env 覆盖/默认值/校验；旧 workspace 幂等导入（2019 行实测见下）。
+- 新能力：记忆卡（chat/user 版本、预算截断、跨会话隔离、软删除、抽取器拒绝非法 scope/未授权 user_id/跨会话删除、
+  重复抽取 no-op、MCP initialize/list/call/错误）；外部 MCP 插件（分页工具、热加载/热删除/重载、超时/取消/
+  崩溃重启、最大重启次数、同插件串行、env 最小化/敏感键过滤、Close 清理）；style 28 规则低误伤测试、
+  sanitize 幂等、RewritePrompt 与参考文件一致。
+
+## 2. 真实端点自检（服务器，2026-12-31 15:30 左右）
+
+```
+$ ./lilith-bot doctor -config config.json -live
+qq token ok: lili
+llm ok, reply: ok
+searxng ok, results: 1
+```
+（检查不打印任何密钥。）
+
+## 3. 切换与导入（已执行）
+
+1. 备份旧配置：`/home/<user>/.dsh/qq/config.json.bak-<时间戳>`；把旧 `bots` 中 `lili.enabled=false`，`gm` 保持 true。
+2. `pm2 restart dsh-qq --update-env`；旧日志：
+   `config ... (mode=agent, bots=2)`、`bot lili disabled; skipping`、`runtime started, bots=1`、
+   `gateway.ready bot=gm session=f0cc0215`。确认旧进程只连 gm。
+3. `import-legacy -bot lili -legacy /home/<user>/dsh-qq/workspaces/lili`：
+   ```json
+   {"linesRead":2019,"imported":2019,"skippedDuplicate":0,"malformed":0,"chats":2,"images":159,"stickers":14}
+   ```
+   导入后：history=2019、chats=2、镜像 JSONL 276 + 1743 行一致、inbox=0。
+4. `pm2 start deploy/ecosystem.config.cjs --update-env`；Go 版 Ready：
+   ```
+   lilith-bot online 21 MB RSS restarts 0
+   qq gateway identifying ... intents=1107296256 (1<<25 | 1<<30)
+   qq gateway ready ... session=ff66ec42...
+   ```
+   `/healthz` 与 `/readyz` 均 200；`inbox=0, history=2019, chat=2, last_seq=1, ready=true, log_dropped=0`。
+   同时 `dsh-qq online ~341 MB`（仍服务 gm）。
+
+## 4. 服务器 CLI 自检
+
+- `memory-mcp`（stdio）：`initialize` 返回 `lilith-memory 1.0.0`，`tools/list` 返回 5 个 memory_* 工具；
+  未给 `-conv` 且参数无 `conv_key` 的 `memory_list_cards` 返回预期错误 `conv_key is required`。
+- `style-check`：输入“综上所述，这个问题很重要。希望对你有帮助。”识别 2 条 summary 规则（level low）。
+- 数据文件：`tools.json` 从旧 lili 复制（disabled 为空）；`memory.db` 初始 0 卡（等待真实对话触发抽取）。
+
+## 4.1 二次发布（同一天 15:37）
+
+记忆卡工具的 `user_id` 来源修正：群/频道/单聊的当前发言消息现在在提示词里标注 `user_id=<openid>`，用户卡头部也标注
+`user_id=...`，模型调用 `memory_update_card` 时可直接使用；相应快照测试已加入 `TestMemoryCardsInjectedInPrompt`。
+重建二进制并 `pm2 stop/startOrRestart lilith-bot`（只重启 Go bot，不触碰 dsh-qq）；15:37:39 gateway ready
+（session 99022c36-...）；`/healthz`、`/readyz` 200，`history=2019, inbox=0, ready=true`，lilith-bot 约 21 MB，dsh-qq 约 341 MB。
+
+## 4.2 真实工具调用探测（Go 客户端，服务器，15:40 左右）
+
+用与正式 bot 相同的 internal/llm 客户端、配置与请求头（UA opencode/1.0、x-opencode-session=stable）向真实 LLM 路由发起
+一次带 `get_weather` 工具定义的请求：
+
+```
+LIVE_TOOL_OK finish=tool_calls tool_calls=1 names=[get_weather] args={"city": "北京"} content_chars=0 reasoning_chars=50 total_tokens=353
+```
+
+结论：生产路径的 tool calling、SSE 聚合、reasoning_content 与工具参数解析在真实 provider 上正常（不只是 fake 服务器）。
+
+## 5. 尚待人工验收 / 已知限制
+
+- **真实 QQ 消息往返**：切换后到本记录生成为止，网关 READY 但尚未观察到真实入站消息（群里当时无新消息）。
+  自动化测试与网关 READY 已验证链路；首次真实 @ / 群聊消息应由使用者在群里各发一条确认实际回复效果。
+- 频道 @ / 频道全量 / 频道私信：协议与出站实现已完成并在 fake 网关测试；**真实频道权限未实测**（默认只申请
+  基础 intents `1<<25|1<<30`；`guildDM/guildAllMessages` 默认 off，需要平台权限）。
+- DSH：为不影响仍服务 gm 的旧 dsh-qq，本次没有升级服务器 DSH（0.2.2-rc.5），也没有改 `profiles/qq`；
+  本地 DeepSeek Harness 已是最新 0.4.0-rc.2。`memory-mcp` 供 DSH 通过 MCP stdio 配置使用（docs/DSH.md）。
+- 记忆卡异步抽取会在真实对话每 2 个 user 回合后额外调用一次 LLM（默认 low effort）；如要省费用可在
+  config.json 设 `memory.autoUpdate=false`（此时仅模型主动调用 memory_update_card 与 MCP 写入生效）。
+- 群聊/单聊图片直传 5MiB 平台上限、频道不支持语音/卡片等限制已按规则处理并给出模型错误说明；未实现分片上传/
+  语音转 silk。
+- 旧 GM bot 未被迁移，仍由旧 dsh-qq 服务（其历史/人设/工具不变）。
+
+## 6. v0.3.0 回归（GM 迁移 + DSH 0.4 升级）
+
+- **Go**：`go vet ./...` 无输出；`gofmt -l .` 无输出；`go test -race ./... -count=1` 全部包通过，共 **170** 个 Test 函数。
+  - 新增 `TestBotTTSOverride`：验证全局 tts 不被 per-bot override 污染（pointer 深拷贝），GM design/200/singing 与继承字段正确。
+  - 新增 `TestPerBotTTSAndDragonGating`：双 bot 配置下 persona 映射（lili→lilith-persona、gm→zhao-yuxuan）；GM 有 design TTS 扩展而 LILI 无（全局 off）；`qq_send_voice` 仅 GM 可见；`qq_dragon_image` 仅 GM 可见。
+  - 既有 memory/tools/runtime/outbound/media 回归继续通过。
+- **dsh-qq（Node）**：`npm run check` 通过；`npm test` 146/146 通过；canonical `asamibot-prototype` 中 155 项（154 pass，1 skipped 平台相关）。新增 `test/agent/dsh-compat.test.mjs`（engines + sessionData 注入）与 agent-channel 的新 API 路径断言（非空 seed via `sessionData.create` + `agents.createFromData`；空历史 via `agents.create`）。
+- **DSH 升级**：服务器 Node 24.24.0 + DSH 0.4.0-rc.2；`dsh --profile qq --dump-config` exit 0；启动 smoke 日志为预期 `no enabled QQ bot`（两个 QQ bot 在 DSH 侧已 disabled），无 invalid plugin / incompatible-version / AGENT_INVALID_OPTIONS；PM2 `dsh-qq online`（268 MB，解释器新 Node），15419 监听。
+- **GM 迁移**：`import-legacy` 输出 296 行 / 2 会话 / 6 图；配置 `doctor -live` 输出两个 bot：
+  - lili: `persona=lilith-persona skillFile=true`、`tts=mode=clone maxChars=800 available=true`、`bangumi db=true`、QQ token ok；
+  - gm: `persona=zhao-yuxuan skillFile=true`、`tts=mode=design maxChars=200 available=true`、`dragon=designated script=true package=true`、`bangumi db=true`、QQ token ok；
+  - `llm ok, reply: ok`、`searxng ok, results: 1`。
+  切换后 `/healthz`：两个 bot 均 `ready:true, inbox:0`，go RSS 约 22 MB（两网关）；旧 dsh-qq（当时）已停。LILI 的真实群消息在 16:18–17:22 之间由 Go 成功处理（日志 runtime.turn：ambient、final_sent=true / 沉默），随后 GM 接入，当前共 2 个 bot 在线。
+- **未在真实链路验证项**：DSH 0.4 下的 QQ 会话 seed 创建/回复（无第三个测试 bot；通过 Node 单测模拟 DSH 0.4 API 与宿主加载 smoke 验证）；GM 的实时 QQ 消息往返/龙图生成（等待真实消息或手动触发，工具门控与配置已通过 doctor/单测）。
+- **DSH 回滚注意**：升级前备份在 `<user>/backups/`；存储域 v3 不向后兼容，回滚需恢复 `.dsh` + 旧插件 + 旧 Node/DSH。
