@@ -22,7 +22,9 @@ type safeEdit struct {
 // phrases and assistant sign-offs at a sentence boundary. It does not remove
 // persona tics, interjections such as 其实/确实/说真的, em dashes, or complete
 // contrast constructions; those are left to the report and the optional LLM
-// rewrite.
+// rewrite. STYLE-RESEARCH §3 recommends not extending this whitelist: new
+// detection rules are report-only, and low-severity hits should never trigger
+// automatic deletion.
 var safeEdits = []safeEdit{
 	{
 		id:   "opening.first-of-all",
