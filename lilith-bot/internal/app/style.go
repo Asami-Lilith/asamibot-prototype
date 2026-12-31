@@ -30,7 +30,10 @@ func (g *styleGuard) Rewrite(ctx context.Context, text string) (string, bool, er
 		return text, text != original, nil
 	}
 	report := style.Check(text)
-	if report.Total == 0 {
+	// Low-severity hits are common and harmless; only spend an extra LLM
+	// rewrite on medium/high findings. Otherwise every casual message with a
+	// single low hit would pay a second model call and risk over-cleaning.
+	if !shouldRewrite(report) {
 		return text, text != original, nil
 	}
 	system, user := style.RewritePrompt(text, report)
@@ -51,4 +54,8 @@ func (g *styleGuard) Rewrite(ctx context.Context, text string) (string, bool, er
 	}
 	g.log.Info("style.rewrite", "violations_before", report.Total, "violations_after", style.Check(out).Total)
 	return out, true, nil
+}
+
+func shouldRewrite(report style.Report) bool {
+	return report.Level == style.LevelMedium || report.Level == style.LevelHigh
 }
