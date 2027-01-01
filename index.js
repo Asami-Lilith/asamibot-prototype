@@ -12,10 +12,15 @@
  * @module dsh-qq
  */
 
+import { constants as fsConstants, copyFileSync, existsSync, mkdirSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
 import { bootstrapConfig } from './src/config/bootstrap.js'
 import { defaultWorkspaceRoot, readConfigFile } from './src/config/index.js'
 import { createLogger } from './src/logging.js'
 import { QQRuntime } from './src/chat/runtime.js'
+import { botWorkspacePath, safeSegment } from './src/chat/workspace.js'
 import { AgentChannel } from './src/agent/channel.js'
 import { registerAccountSearch } from './src/search-provider.js'
 import { registerTools } from './src/chat/tools.js'
@@ -57,6 +62,41 @@ function arcadeWorkspaceRoot(configPath, rowConfig) {
   return defaultWorkspaceRoot()
 }
 
+const HARBOR_SKILL_SOURCE = fileURLToPath(new URL('./skills/qq-harbor/SKILL.md', import.meta.url))
+
+function resolveBotWorkspace(workspaceRoot, botId) {
+  if (typeof botId !== 'string' || botId.length === 0 || botId.length > 160) return undefined
+  if (botId === '.' || botId === '..' || safeSegment(botId) !== botId) {
+    return undefined
+  }
+  const root = resolve(workspaceRoot)
+  const dir = resolve(botWorkspacePath(workspaceRoot, botId))
+  return dirname(dir) === root ? dir : undefined
+}
+
+export function syncHarborSkills(workspaceRoot, bots, logger) {
+  if (!workspaceRoot || !existsSync(HARBOR_SKILL_SOURCE)) {
+    logger?.warn?.('[dsh-qq] bundled qq-harbor skill unavailable')
+    return 0
+  }
+  let copied = 0
+  for (const bot of Array.isArray(bots) ? bots : []) {
+    const botDir = resolveBotWorkspace(workspaceRoot, bot?.id)
+    if (!botDir) continue
+    const target = join(botDir, '.dsh', 'skills', 'qq-harbor', 'SKILL.md')
+    if (existsSync(target)) continue
+    try {
+      mkdirSync(dirname(target), { recursive: true })
+      copyFileSync(HARBOR_SKILL_SOURCE, target, fsConstants.COPYFILE_EXCL)
+      copied += 1
+    } catch (error) {
+      if (error?.code === 'EEXIST') continue
+      logger?.warn?.(`[dsh-qq] cannot install qq-harbor skill: ${error?.message || error}`)
+    }
+  }
+  return copied
+}
+
 export function apply(ctx, rowConfig = {}) {
   const logger = loggerFor(ctx)
   try {
@@ -72,6 +112,12 @@ function applyInner(ctx, rowConfig, logger) {
   if (!config) {
     if (noEnabledQqBotError(error)) {
       const workspaceRoot = arcadeWorkspaceRoot(path, rowConfig)
+      let bots = []
+      try {
+        const fileConfig = readConfigFile(path)
+        if (Array.isArray(fileConfig?.bots)) bots = fileConfig.bots
+      } catch {}
+      syncHarborSkills(workspaceRoot, bots, logger)
       if (registerArcade(ctx, { workspaceRoot }, logger)) {
         logger.info('[dsh-qq] all QQ bots disabled; qq_arcade registered without starting the QQ gateway')
         return
@@ -95,6 +141,7 @@ function applyInner(ctx, rowConfig, logger) {
     logger.error(`[dsh-qq] invalid config: ${error?.stack || error}`)
     return
   }
+  syncHarborSkills(runtime.workspaceRoot, config.bots, logger)
 
   ctx.effect(() => {
     runtime.start().catch(error => logger.error(`[dsh-qq] start failed: ${error?.message || error}`))

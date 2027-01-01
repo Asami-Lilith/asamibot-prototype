@@ -89,6 +89,7 @@ func arcadeGazette(ctx context.Context, db *store.Store, blocked arcadeDisabledS
 		{"stage", stageBrief},
 		{"meet", meetBrief},
 		{"train", trainBrief},
+		{"harbor", harborBrief},
 	}
 	progress := make([]string, 0, len(providers))
 	for _, provider := range providers {
@@ -201,6 +202,28 @@ func gazetteRecommend(day, bot, chat string, blocked arcadeDisabledSet) string {
 		picks = append(picks, playable[(start+i)%len(playable)].Example)
 	}
 	return "今日可玩：" + strings.Join(picks, " / ")
+}
+
+func harborBrief(raw json.RawMessage, now time.Time) string {
+	st := harborEntryDecode(raw, "")
+	if len(st.Players) == 0 {
+		return ""
+	}
+	active, runs := 0, 0
+	for _, p := range st.Players {
+		if p == nil {
+			continue
+		}
+		runs += p.Runs
+		if p.Step > 0 && p.Step < harborSceneSteps {
+			active++
+		}
+	}
+	if runs > 0 || active > 0 {
+		return fmt.Sprintf("雾港：%d位旅人｜%d航在途｜归港%d次｜塔光%d｜接力%d。",
+			len(st.Players), active, runs, st.Light, st.Relay)
+	}
+	return fmt.Sprintf("雾港：%d位旅人｜塔光%d｜接力%d。", len(st.Players), st.Light, st.Relay)
 }
 
 func arcadeTrimTextBytes(text string, limit int) string {

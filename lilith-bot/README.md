@@ -17,8 +17,9 @@ QQ 机器人「莉莉丝」的 Go 重构版：一个低内存、可交叉编译�
   `web_search` / `web_fetch` / `qq_bangumi_search` / `qq_bangumi_random` / `qq_bangumi_subject` / `qq_bangumi_character` /
   `qq_dragon_image` / `qq_arcade` / `qq_arcade_image` / `memory_*`；外部 MCP 插件（`plugins/<name>/plugin.json`）即插即用；
   每 bot 的 `tools.json` 热加载开关。
-- 游乐场 0.7.0：`#游乐场` 分类看菜单，`#游戏帮助 模块名` 看可复制示例。生活与协作含 `#街报`、`#凑局`、`#冰箱`，连载创作含 `#猫旅`/`#旅册`、`#造街`/`#街景`、`#剧场`/`#片单`，游戏含 `#末班车`、`#深潜`、`#破译`、`#钓鱼`/`#鱼缸`/`#鱼谱`、`#星图`/`#像素岛`、`#擂台`/`#碰运气`、`#灯阵`。`#星图`/`#像素岛` 支持随机、8 位世界码、风格与配方；`#末班车 试跑 [123]` 玩家与模型共用只读演练入口。
-- 模型与 DSH 游乐场入口：Go QQ 实际模型使用 `qq_arcade` 只读查询当前定向会话与试跑，使用 `qq_arcade_image` 被动发送程序图。DSH `qq_arcade` 插件调用 `arcade-preview` 独立演练，默认二进制 `~/lilith-bot/lilith-bot`，可用可信 `LILITH_BOT_BIN` 覆盖。权限边界、图片附件与回退见 [docs/DSH.md](docs/DSH.md)，玩法与限制见 [docs/ARCADE.md](docs/ARCADE.md)。
+- 游乐场 0.8.0：`#游乐场` 分类看菜单，`#游戏帮助 模块名` 看可复制示例。生活与协作含 `#街报`、`#凑局`、`#冰箱`，连载创作含 `#猫旅`/`#旅册`、`#造街`/`#街景`、`#剧场`/`#片单`，游戏含 `#雾港`、`#末班车`、`#深潜`、`#破译`、`#钓鱼`/`#鱼缸`/`#鱼谱`、`#星图`/`#像素岛`、`#擂台`/`#碰运气`、`#灯阵`。`#星图`/`#像素岛` 支持随机、8 位世界码、风格与配方；`#末班车 试跑 [123]` 玩家与模型共用只读演练入口。
+- 雾港 0.8.0：`#雾港` 六程航行含灯师/信使/潜客、灯油/货舱、扎营、返航、共享塔光与接力；首次启程只结算一次街铺/猫旅/末班车进度加成，`#街报` 汇总本群航况。支持 `/` 与 `#` 别名、身份卡/地图 PNG、像素岛复现短语与只读查询；玩家手册与情景教学见 [docs/HARBOR.md](docs/HARBOR.md)。
+- 模型与 DSH 游乐场入口：Go QQ 实际模型使用 `qq_arcade` 按只读白名单查询当前定向会话、雾港状态与试跑，使用 `qq_arcade_image` 被动发送程序图及雾港身份卡/地图。DSH `qq_arcade` 插件调用 `arcade-preview` 独立演练，默认二进制 `~/lilith-bot/lilith-bot`，可用可信 `LILITH_BOT_BIN` 覆盖。权限边界、图片附件与回退见 [docs/DSH.md](docs/DSH.md)，玩法与限制见 [docs/ARCADE.md](docs/ARCADE.md)。
 
 ## 快速开始
 
@@ -66,7 +67,7 @@ internal/outbound/       幂等出站、被动 seq、切分、markdown→text �
 internal/agent/          persona+渠道手册、历史注入、LLM 工具循环、steer、最终去重、质检
 internal/llm/            OpenAI 兼容 SSE 客户端（聚合 content/reasoning_content/tool_calls）、重试
 internal/runtime/        SQLite inbox → 每会话 actor；批处理/ambient/rest/命令/插入
-internal/arcade/         游乐场引擎、13 个模块、只读预览与 PNG 渲染门控
+internal/arcade/         游乐场引擎、14 个模块、只读预览与 PNG 渲染门控
 internal/store/          SQLite schema：dedup inbox history chats outbox passive backlog kv
 internal/memory/         记忆卡、自动抽取、定期整合（Refresh + refresh.md）、更新 flock、MCP stdio
 internal/tools/          工具体系：内置工具 + 每 bot 开关 + 外部 MCP 适配
@@ -94,7 +95,7 @@ deploy/                  PM2 配置、示例配置、发布脚本
 - 迁入旧数据：`lilith-bot import-legacy -config config.json -bot lili -legacy /home/<user>/dsh-qq/workspaces/lili`
   （先停 Go bot；拷贝图片/贴纸/tools.json，按旧 history.jsonl 重建 SQLite 与镜像，可重复执行不重复导入）。
 - 上线步骤与回滚见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
-- **游乐场与只读工具**：Go 运行时的 `qq_arcade` / `qq_arcade_image` 服务当前 QQ 定向会话，受 `tools.json`、`commands.enabled`、`mode` 与 `commands.arcadeDisabled` 控制；`#末班车 试跑 [123]` 不写实局。DSH 的 `qq_arcade` 是无存档预演，默认调用 `~/lilith-bot/lilith-bot arcade-preview`，可信 `LILITH_BOT_BIN` 可替换绝对路径。图片在 DSH 附件服务可用时原生展示，不可用时退化为文字说明。详见 [docs/ARCADE.md](docs/ARCADE.md) 与 [docs/DSH.md](docs/DSH.md)。
+- **游乐场与只读工具**：Go 运行时的 `qq_arcade` / `qq_arcade_image` 服务当前 QQ 定向会话，受 `tools.json`、`commands.enabled`、`mode` 与 `commands.arcadeDisabled` 控制；`#末班车 试跑 [123]` 不写实局，雾港只接受无参数、档案/教学/地图/身份卡/回顾/帮助与 `#继续` 等只读查询，写入指令拒绝代操作，身份卡与地图可经图片工具被动发送。DSH 的 `qq_arcade` 是无存档预演，默认调用 `~/lilith-bot/lilith-bot arcade-preview`，可信 `LILITH_BOT_BIN` 可替换绝对路径。图片在 DSH 附件服务可用时原生展示，不可用时退化为文字说明。详见 [docs/ARCADE.md](docs/ARCADE.md)、[docs/HARBOR.md](docs/HARBOR.md) 与 [docs/DSH.md](docs/DSH.md)。
 - **当前部署状态**：LILI 与 GM 都已由本 Go 服务承载；DSH 已升级到 0.4.0-rc.2（Node 24.24.0），仓库根目录的 dsh-qq 插件已适配并保留，但 DSH 的 QQ 配置里两个 bot 均已禁用（避免双网关）。
 - **DSH 插件**：本仓库根目录仍包含适配 DSH 0.4 的 dsh-qq（`engines.dsh: ^0.4.0-rc.2`，历史 seed 用 `sessionData.create` + `agents.createFromData`）；升级依据见 docs/design/DSH-UPGRADE.md。
 - **DSH 侧边栏控制台**：根目录的 `dsh-lilith-console/`（独立 bundle）提供“莉莉丝控制台”，供不手改文件的人编辑 lilith-bot 日常配置并同步到运行中的 PM2 服务，同时按已选群配置角色卡定时刷新。DSH Host 调用本服务的 `config validate` / `memory-targets` / `memory-refresh`，保存配置时按“候选校验 → 原子替换 → PM2 重启 → `/readyz` 核对 → 失败回滚重启”执行。安装/字段范围/环境变量见 [dsh-lilith-console/README.md](../dsh-lilith-console/README.md)；先例与后续改进见 [docs/design/CARD-SCHEDULING.md](docs/design/CARD-SCHEDULING.md)。
@@ -119,4 +120,4 @@ rest-resume/记忆注入/steer 插入/收件箱 drain）、store（重启持久�
 异步丢弃计数）、config（默认/env 覆盖/校验/per-bot TTS 非法类型与嵌套指针深拷贝）、external
 （MCP 分页工具/超时重启/热加载/环境最小化/24 用例）、app（装配/管理端点/单实例锁/rewrite 仅 medium+）、
 legacy（旧工作区幂等导入）、console（`config validate`、`memory-refresh` 的整合提示词/绕过 autoUpdate/锁、
-`memory-targets` 的 kind 过滤与不创建 DB、逐群刷新/跳过/失败）、arcade（13 个模块、只读拒绝写操作、试跑不落盘、图片重放与回执去重）、tools（`qq_arcade` / `qq_arcade_image` 门控、严格参数、被动发图）、cmd（`arcade-preview` 严格 JSON、配置开关、PNG 校验）。本次发布验证时共 **353 个 Go Test 函数**；根目录 Node 插件另有 `qq_arcade` 单元测试，覆盖路径解析、权限、并发、附件与回退。
+`memory-targets` 的 kind 过滤与不创建 DB、逐群刷新/跳过/失败）、arcade（14 个模块、雾港六程与联动加成、只读拒绝写操作、试跑不落盘、图片重放与回执去重）、runtime（游乐场 `/` 与 `#` 白名单、未知斜杠回退模型）、tools（`qq_arcade` / `qq_arcade_image` 门控、严格参数、被动发图）、cmd（`arcade-preview` 严格 JSON、配置开关、PNG 校验）。根目录 Node 插件另有 `qq_arcade` 单元测试，覆盖路径解析、权限、并发、附件与回退。

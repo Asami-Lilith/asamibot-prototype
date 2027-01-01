@@ -369,7 +369,7 @@ func Defaults() Config {
 		Ambient: AmbientConfig{Enabled: boolp(false), BatchMs: 2500, MinIntervalMs: 15000, MaxPerMinute: 4, MaxMessages: 20,
 			DropOnLimit: boolp(false), Channels: boolp(true)},
 		Rest:     RestConfig{Enabled: boolp(true), MaxBacklog: 50},
-		Commands: CommandsConfig{Enabled: true, Auto: true},
+		Commands: CommandsConfig{Enabled: true, Auto: true, ArcadeDisabled: []string{}},
 		Markdown: MarkdownConfig{Enabled: boolp(true), Images: boolp(true)},
 		Stickers: StickersConfig{Enabled: boolp(true), MinCount: 2, MaxCount: 200, MaxBytes: 200 * 1024 * 1024, MaxAgeDays: 90},
 		Kaomoji:  KaomojiConfig{Enabled: boolp(true)},

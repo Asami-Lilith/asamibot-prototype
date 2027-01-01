@@ -21,17 +21,21 @@ const (
 	arcadeReadOnlyNote  = "（只读查询，不会代玩家操作或修改游戏进度。）"
 	arcadeNoImageNote   = "（只读查询只返回文字，未发送程序图；需要把图发到当前会话，请调用 qq_arcade_image。）"
 	arcadeImageSentNote = "程序图已发送到当前会话；仅出图，不会代玩家操作或修改游戏进度。"
+	arcadeHarborDenied  = "雾港只读查询仅支持无参数、档案、教学、地图、身份卡、回顾、帮助，以及别名 #身份卡、#雾港地图、#继续。\n下一步：写入指令由玩家在正式会话亲自发送，模型不代操作。"
 )
 
 const (
-	arcadeCoachTrain  = "若有当前取舍，以沉稳检票员口吻点明一处和可选编号，不预言结果。"
-	arcadeCoachStage  = "若有当前幕，以制片人口吻借小道具给一句灵感，不预言结局。"
-	arcadeCoachRoam   = "只像邮差转述已有路线、时长和归航事实，不添画外音。"
-	arcadeCoachVault  = "只给排除法和线索收窄的推理方法，不猜具体密码。"
-	arcadeCoachStreet = "以街区导览口吻短答，只说现有店位、晨光和空位。"
-	arcadeCoachSky    = "只读结果未发图，以观景口吻按文字描述星象、地貌和天气。"
-	arcadeCoachMeet   = "按当前时段交集作实用短答，保留可选编号，不替玩家拍板。"
-	arcadeCoachPantry = "按现有食材、口味和时限作实用短答，保留菜谱事实。"
+	arcadeCoachTrain       = "若有当前取舍，以沉稳检票员口吻点明一处和可选编号，不预言结果。"
+	arcadeCoachStage       = "若有当前幕，以制片人口吻借小道具给一句灵感，不预言结局。"
+	arcadeCoachRoam        = "只像邮差转述已有路线、时长和归航事实，不添画外音。"
+	arcadeCoachVault       = "只给排除法和线索收窄的推理方法，不猜具体密码。"
+	arcadeCoachStreet      = "以街区导览口吻短答，只说现有店位、晨光和空位。"
+	arcadeCoachSky         = "只读结果未发图，以观景口吻按文字描述星象、地貌和天气。"
+	arcadeCoachMeet        = "按当前时段交集作实用短答，保留可选编号，不替玩家拍板。"
+	arcadeCoachPantry      = "按现有食材、口味和时限作实用短答，保留菜谱事实。"
+	arcadeCoachHarbor      = "以雾港灯师口吻分步陪玩：先读这一幕和两条选项，保留1/2、消耗收益风险，只提示不代选。"
+	arcadeCoachHarborTeach = "以雾港灯师口吻按无参、教学、入港、启程、选1或2、扎营返航分步讲解，示例写真实指令。"
+	arcadeCoachHarborCard  = "以雾港信使口吻只述卡面与地图图例，不补未出现设定，不替玩家选择或行动。"
 )
 
 func decodeArcadeArgs(raw json.RawMessage, dst any) error {
@@ -145,6 +149,58 @@ func validArcadeQuery(raw string) (string, error) {
 	return query, nil
 }
 
+func arcadeQueryParts(query string) (command, args string) {
+	rest := strings.TrimPrefix(strings.TrimSpace(query), "#")
+	fields := strings.Fields(rest)
+	if len(fields) == 0 {
+		return "", ""
+	}
+	return fields[0], strings.Join(fields[1:], " ")
+}
+
+func arcadeHarborCommand(command string) bool {
+	switch command {
+	case "雾港", "雾港地图", "身份卡", "继续":
+		return true
+	default:
+		return false
+	}
+}
+
+func arcadeHarborQuery(query string) bool {
+	command, _ := arcadeQueryParts(query)
+	return arcadeHarborCommand(command)
+}
+
+func arcadeHarborReadOnly(query string) bool {
+	command, args := arcadeQueryParts(query)
+	if !arcadeHarborCommand(command) {
+		return false
+	}
+	switch command {
+	case "雾港地图", "身份卡", "继续":
+		return args == ""
+	case "雾港":
+		switch args {
+		case "", "档案", "教学", "地图", "身份卡", "回顾", "帮助":
+			return true
+		}
+	}
+	return false
+}
+
+func arcadeHarborImageAllowed(query string) bool {
+	command, args := arcadeQueryParts(query)
+	switch command {
+	case "身份卡", "雾港地图":
+		return args == ""
+	case "雾港":
+		return args == "地图" || args == "身份卡"
+	default:
+		return false
+	}
+}
+
 func validArcadeImageQuery(raw string) (string, error) {
 	query, err := validArcadeQuery(raw)
 	if err != nil {
@@ -166,8 +222,12 @@ func validArcadeImageQuery(raw string) (string, error) {
 		if strings.Contains(args, "#") {
 			return "", errors.New("一次只能请求一张程序图")
 		}
+	case "雾港", "雾港地图", "身份卡":
+		if !arcadeHarborImageAllowed(query) {
+			return "", errors.New("雾港图片只允许 #身份卡、#雾港 身份卡、#雾港地图 或 #雾港 地图")
+		}
 	default:
-		return "", errors.New("只允许 #街景、#鱼缸、#星图 [短语] 或 #像素岛 [短语]")
+		return "", errors.New("只允许 #街景、#鱼缸、#星图 [短语]、#像素岛 [短语] 或雾港图片 #身份卡、#雾港地图")
 	}
 	return query, nil
 }
@@ -237,6 +297,27 @@ func arcadeCoachNote(query string, res arcade.Result) string {
 		guide = arcadeCoachMeet
 	case "冰箱":
 		guide = arcadeCoachPantry
+	case "雾港":
+		if len(fields) == 1 {
+			guide = arcadeCoachHarbor
+		} else if len(fields) == 2 {
+			switch fields[1] {
+			case "教学":
+				guide = arcadeCoachHarborTeach
+			case "地图", "身份卡":
+				guide = arcadeCoachHarborCard
+			case "档案", "回顾", "帮助":
+				guide = arcadeCoachHarbor
+			}
+		}
+	case "雾港地图", "身份卡":
+		if len(fields) == 1 {
+			guide = arcadeCoachHarborCard
+		}
+	case "继续":
+		if len(fields) == 1 {
+			guide = arcadeCoachHarbor
+		}
 	}
 	if guide == "" {
 		return ""
@@ -258,6 +339,9 @@ func toolArcade(ctx context.Context, env *Env, raw json.RawMessage) (Result, err
 	query, err := validArcadeQuery(a.Query)
 	if err != nil {
 		return Result{}, err
+	}
+	if arcadeHarborQuery(query) && !arcadeHarborReadOnly(query) {
+		return Result{Text: arcadeHarborDenied + "\n" + arcadeReadOnlyNote}, nil
 	}
 	res, err := callArcadePreview(ctx, env, target, query)
 	if err != nil {

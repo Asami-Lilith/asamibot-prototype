@@ -38,11 +38,13 @@ const ERROR_CANCELLED = '游乐场演练已取消。'
 const ERROR_ARGS = 'qq_arcade 只接受一个 query 字符串字段。'
 const ERROR_QUERY = 'query 必须是以 # 开头且不含控制字符的只读玩家指令。'
 const ERROR_RESULT = '游乐场演练返回结果无效。'
+const ERROR_HARBOR_READONLY = '雾港只读查询仅支持无参数、档案、教学、地图、身份卡、回顾、帮助，以及别名 #身份卡、#雾港地图、#继续；写入指令由玩家在正式会话亲自发送。'
 
 const ARCADE_DESCRIPTION = [
   '独立模拟的只读 QQ 游乐场演练工具。',
   '它只运行固定本地子命令 arcade-preview，通过 stdin 提交一个以 # 开头的玩家指令，返回演练文本和可选的原生图片附件。',
   '它不访问 QQ 群聊或真实存档、不发送 QQ 消息、不写文件；当前结果仅用于排练，实际游戏行动请让玩家在正式聊天里发送对应 # 指令确认。',
+  '雾港是其中的只读模块，身份只来自当前原始触发消息，参数不允许玩家、角色、群或身份覆盖字段；入港、启程、1、2、扎营、返航、接力、修灯、设置等写入指令会被拒绝，不代玩家操作。',
   '参数只接受 query，拒绝任何额外字段。',
 ].join('')
 
@@ -54,6 +56,7 @@ const ARCADE_PARAMETERS = {
       description: [
         '以 # 开头的只读中文玩家查询，例如 #游乐场、#游戏帮助 星图、#街报、',
         '#末班车 状态、#末班车 试跑 123、#冰箱 番茄 鸡蛋、#星图、#像素岛、#街景、#鱼缸、#鱼谱。',
+        '雾港只读示例：#雾港、#继续、#雾港 教学、#雾港 档案、#雾港 地图、#雾港 身份卡、#身份卡、#雾港地图。',
         '写实局或发车等游戏操作会被拒绝。',
       ].join(''),
     },
@@ -158,6 +161,22 @@ function validateQuery(args) {
     throw new Error(ERROR_QUERY)
   }
   return query
+}
+
+function assertHarborReadOnly(query) {
+  const fields = query.trim().replace(/^#/, '').split(/\s+/u)
+  const command = fields[0] ?? ''
+  const rest = fields.slice(1).join(' ')
+  let isHarbor = false
+  let allowed = false
+  if (command === '雾港') {
+    isHarbor = true
+    allowed = ['', '档案', '教学', '地图', '身份卡', '回顾', '帮助'].includes(rest)
+  } else if (command === '雾港地图' || command === '身份卡' || command === '继续') {
+    isHarbor = true
+    allowed = rest === ''
+  }
+  if (isHarbor && !allowed) throw new Error(ERROR_HARBOR_READONLY)
 }
 
 /**
@@ -430,6 +449,7 @@ export function registerArcade(ctx, runtime, logger, options = {}) {
       }
 
       const query = validateQuery(args)
+      assertHarborReadOnly(query)
       const signal = exec?.signal
       const release = await limiter.acquire(signal)
       let stdout

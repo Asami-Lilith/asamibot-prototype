@@ -631,6 +631,114 @@ func TestArcadeMenuDedupAndPassiveFields(t *testing.T) {
 	})
 }
 
+func TestClassifyInboundArcadeSlashAliasesAndWhitelist(t *testing.T) {
+	cfg := &config.Loaded{Config: config.Defaults()}
+	a := &actor{m: &Manager{cfg: cfg}}
+
+	commands := []string{
+		"游乐场", "游戏帮助",
+		"深潜", "破译", "钓鱼", "鱼缸", "鱼谱",
+		"星图", "像素岛", "擂台", "碰运气", "灯阵", "街报",
+		"凑局", "冰箱", "猫旅", "旅册", "造街", "街景",
+		"剧场", "片单", "末班车",
+		"雾港", "身份卡", "雾港地图", "继续",
+	}
+	for _, name := range commands {
+		for _, prefix := range []string{"#", "/"} {
+			in := &model.Inbound{Content: prefix + name}
+			if got := a.classifyInbound(in); got != cmdArcade {
+				t.Fatalf("classify %q = %v, want cmdArcade", in.Content, got)
+			}
+		}
+	}
+
+	cases := []struct {
+		name    string
+		content string
+		ambient bool
+		want    command
+	}{
+		{name: "plain continue stays global", content: "继续", want: cmdContinue},
+		{name: "punctuated continue stays global", content: "继续发！", want: cmdContinue},
+		{name: "unknown slash goes to normal chat", content: "/雾港外传", want: cmdNone},
+		{name: "unknown hash goes to normal chat", content: "#不存在的玩法", want: cmdNone},
+		{name: "longer first word is not prefix match", content: "/游乐场外传", want: cmdNone},
+		{name: "ambient mention is rejected", content: "/游乐场", ambient: true, want: cmdNone},
+		{name: "empty message is rejected", content: "   ", want: cmdNone},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := &model.Inbound{Content: tc.content, Ambient: tc.ambient}
+			if got := a.classifyInbound(in); got != tc.want {
+				t.Fatalf("classify %q = %v, want %v", tc.content, got, tc.want)
+			}
+		})
+	}
+
+	cfg.Mode = "observe"
+	if got := a.classifyInbound(&model.Inbound{Content: "/游乐场"}); got != cmdNone {
+		t.Fatalf("observe mode classified arcade as %v", got)
+	}
+	cfg.Mode = "agent"
+	cfg.Commands.Enabled = false
+	if got := a.classifyInbound(&model.Inbound{Content: "/游乐场"}); got != cmdNone {
+		t.Fatalf("disabled commands classified arcade as %v", got)
+	}
+}
+
+func TestArcadeSlashAfterAtMentionAndUnknownSlashFallsThrough(t *testing.T) {
+	h := newRtHarness(t, "agent", nil)
+	h.start(t)
+
+	if err := h.sendGroup(groupEvent{
+		ID: "arc-slash-menu", Content: "<@!self-openid> /游乐场",
+		User: "u-slash", Group: "g-slash",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, 3*time.Second, "slash arcade menu reply", func() bool {
+		return len(h.qqMessageRequests()) >= 1
+	})
+	reqs := h.qqMessageRequests()
+	content, _ := reqs[0]["content"].(string)
+	if !strings.Contains(content, "【游乐场】") || !strings.Contains(content, "下一步") {
+		t.Fatalf("slash menu content: %q", content)
+	}
+	if n := len(h.llmRequests()); n != 0 {
+		t.Fatalf("slash arcade command called LLM %d times", n)
+	}
+
+	for _, text := range []string{"/雾港", "/身份卡", "/雾港地图", "/继续"} {
+		before := len(h.qqMessageRequests())
+		if err := h.sendGroup(groupEvent{
+			ID: "arc-slash-" + strings.TrimPrefix(text, "/"), Content: "<@!self-openid> " + text,
+			User: "u-slash", Group: "g-slash",
+		}); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, 3*time.Second, "slash harbor reply "+text, func() bool {
+			return len(h.qqMessageRequests()) > before
+		})
+		if n := len(h.llmRequests()); n != 0 {
+			t.Fatalf("slash command %q called LLM %d times", text, n)
+		}
+	}
+
+	beforeNormal := len(h.qqMessageRequests())
+	if err := h.sendGroup(groupEvent{
+		ID: "slash-normal", Content: "/这不是游乐场指令",
+		User: "u-normal", Group: "g-normal",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, 3*time.Second, "unknown slash normal reply", func() bool {
+		return len(h.qqMessageRequests()) > beforeNormal && len(h.llmRequests()) >= 1
+	})
+	if n := len(h.llmRequests()); n != 1 {
+		t.Fatalf("unknown slash called LLM %d times", n)
+	}
+}
+
 func TestArcadeImageSuccessUsesPassiveSequenceAndFinal(t *testing.T) {
 	h := newRtHarness(t, "agent", nil)
 	h.start(t)

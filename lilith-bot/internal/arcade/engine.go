@@ -24,6 +24,7 @@ type Input struct {
 	Command, Args, Bot, Chat, User, Key string
 	Now                                 time.Time
 	State                               json.RawMessage
+	HarborLinks                         int
 }
 
 type Result struct {
@@ -201,7 +202,7 @@ func arcadeValidPNGDigest(digest string) bool {
 
 func arcadeRenderReplayCommand(command string) bool {
 	switch strings.TrimSpace(command) {
-	case "星图", "像素岛", "鱼缸", "街景":
+	case "星图", "像素岛", "鱼缸", "街景", "雾港", "身份卡", "雾港地图":
 		return true
 	default:
 		return false

@@ -21,7 +21,7 @@ import {
   registerArcade,
   resolveLilithBotBin,
 } from '../../src/chat/arcade.js'
-import { apply } from '../../index.js'
+import { apply, syncHarborSkills } from '../../index.js'
 
 const PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
 const PNG_BYTES = Buffer.from(PNG_BASE64, 'base64')
@@ -149,6 +149,10 @@ process.stdin.on('end', () => {
   assert.match(tool.description, /不发送 QQ 消息/)
   assert.match(tool.description, /不写文件/)
   assert.match(tool.description, /实际游戏行动请让玩家在正式聊天里发送对应 # 指令确认/)
+  assert.match(tool.description, /雾港/)
+  assert.match(tool.description, /身份只来自当前原始触发消息/)
+  assert.match(tool.description, /不代玩家操作/)
+  assert.match(tool.parameters.properties.query.description, /#雾港地图/)
 
   const prior = process.env.ARCADE_TEST_SECRET
   process.env.ARCADE_TEST_SECRET = 'host-secret-for-test'
@@ -511,6 +515,14 @@ process.stdin.on('end', () => {
     assert.match(output.text, /【演练】游乐场只读列表/)
   })
   assert.equal(existsSync(marker), true)
+  const repoRoot = fileURLToPath(new URL('../..', import.meta.url))
+  const source = readFileSync(join(repoRoot, 'skills', 'qq-harbor', 'SKILL.md'), 'utf8')
+  for (const botId of ['one', 'two']) {
+    assert.equal(
+      readFileSync(join(workspaceRoot, botId, '.dsh', 'skills', 'qq-harbor', 'SKILL.md'), 'utf8'),
+      source,
+    )
+  }
 })
 
 test('apply keeps other config failure paths unchanged', async t => {
@@ -569,6 +581,107 @@ test('apply keeps other config failure paths unchanged', async t => {
     assert.equal(registered.length, 0)
     assert.deepEqual(effectLabels, [])
   })
+})
+
+test('harbor queries are read-only, render native images, and reject writes before spawning', async t => {
+  const log = join(tempDir(t, 'qq-harbor-log-'), 'queries.log')
+  const { bin } = fakeBinary(t, `
+const fs = require('node:fs')
+let raw = ''
+process.stdin.setEncoding('utf8')
+process.stdin.on('data', chunk => { raw += chunk })
+process.stdin.on('end', () => {
+  const { query } = JSON.parse(raw)
+  fs.appendFileSync(${JSON.stringify(log)}, query + '\\n')
+  const image = query.includes('地图') || query.includes('身份卡')
+  process.stdout.write(JSON.stringify({
+    text: '【演练】' + query,
+    ...(image ? { png: ${JSON.stringify(PNG_BASE64)} } : {}),
+  }) + '\\n')
+})
+`)
+  const attachments = {
+    async saveImage(input) {
+      return {
+        attachmentId: 'sha256:harbor-image',
+        mediaType: 'image/png',
+        bytes: input.data.length,
+        width: 1,
+        height: 1,
+        name: input.name,
+      }
+    },
+  }
+  const { tool, workspaceRoot } = registerFor(t, bin, { attachments })
+  const exec = execFor(workspaceRoot)
+  const reads = [
+    '#雾港', '#继续', '#雾港 档案', '#雾港 教学', '#雾港 地图',
+    '#雾港 身份卡', '#雾港 回顾', '#雾港 帮助', '#身份卡', '#雾港地图',
+  ]
+  for (const query of reads) {
+    const result = await tool.execute({ query }, exec)
+    assert.equal(result.text, `【演练】${query}`)
+    const wantsImage = query.includes('地图') || query.includes('身份卡')
+    assert.equal('image' in result, wantsImage, query)
+    if (wantsImage) {
+      assert.deepEqual(tool.output.render({ query }, result)[1], {
+        type: 'image',
+        attachment: result.image,
+      })
+    } else {
+      assert.deepEqual(tool.output.render({ query }, result), [
+        { type: 'text', text: result.text },
+      ])
+    }
+  }
+  const spawnedBefore = readFileSync(log, 'utf8').trim().split('\n')
+  assert.deepEqual(spawnedBefore, reads)
+
+  const writes = [
+    '#雾港 入港 灯师', '#雾港 启程', '#雾港 1', '#雾港 2', '#雾港 扎营',
+    '#雾港 返航', '#雾港 接力', '#雾港 修灯', '#雾港 设置 夜蓝',
+    '#继续 多余', '#身份卡 多余', '#雾港地图 多余',
+  ]
+  for (const query of writes) {
+    await assert.rejects(
+      () => tool.execute({ query }, exec),
+      /雾港只读查询仅支持/,
+    )
+  }
+  for (const extra of [
+    { query: '#身份卡', user: 'other-user' },
+    { query: '#身份卡', player: '潜客' },
+    { query: '#雾港地图', job: '信使' },
+  ]) {
+    await assert.rejects(() => tool.execute(extra, exec), /只接受一个 query/)
+  }
+  assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), reads)
+})
+
+test('syncHarborSkills installs the bundled qq-harbor skill into the bot DSH skill directory', async t => {
+  const root = tempDir(t, 'qq-harbor-skill-')
+  const workspaceRoot = join(root, 'workspaces')
+  const repoRoot = fileURLToPath(new URL('../..', import.meta.url))
+  const source = join(repoRoot, 'skills', 'qq-harbor', 'SKILL.md')
+  const installed = join(workspaceRoot, 'harbor-bot', '.dsh', 'skills', 'qq-harbor', 'SKILL.md')
+  const logger = { info() {}, warn() {}, error() {} }
+  const bots = [
+    { id: 'harbor-bot' },
+    { id: '../escape' },
+    { id: '..' },
+    { id: 'a/b' },
+    { id: 'a\\b' },
+    { id: 'bad id' },
+    { id: 'x'.repeat(161) },
+    { id: '' },
+  ]
+  assert.equal(syncHarborSkills(workspaceRoot, bots, logger), 1)
+  assert.equal(readFileSync(installed, 'utf8'), readFileSync(source, 'utf8'))
+  assert.equal(existsSync(join(root, 'escape')), false)
+  assert.equal(existsSync(join(workspaceRoot, 'a_b')), false)
+  writeFileSync(installed, 'custom local skill\n')
+  assert.equal(syncHarborSkills(workspaceRoot, [{ id: 'harbor-bot' }], logger), 0)
+  assert.equal(readFileSync(installed, 'utf8'), 'custom local skill\n')
 })
 
 test('real Go binary smoke', {

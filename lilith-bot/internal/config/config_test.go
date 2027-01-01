@@ -234,3 +234,18 @@ func TestCommandsArcadeDisabledConfig(t *testing.T) {
 		t.Fatal("commands.enabled was not preserved")
 	}
 }
+
+func TestArcadeDisabledDefaultsAndExplicitHarborCompatibility(t *testing.T) {
+	cfg := Defaults()
+	if cfg.Commands.ArcadeDisabled == nil || len(cfg.Commands.ArcadeDisabled) != 0 {
+		t.Fatalf("default arcadeDisabled = %#v, want explicit empty list", cfg.Commands.ArcadeDisabled)
+	}
+	raw := `{"commands":{"enabled":true,"arcadeDisabled":["street","harbor"]}}`
+	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	got := cfg.Commands.ArcadeDisabled
+	if len(got) != 2 || got[0] != "street" || got[1] != "harbor" {
+		t.Fatalf("explicit arcadeDisabled = %#v", got)
+	}
+}

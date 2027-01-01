@@ -98,6 +98,12 @@ var arcadeModules = []arcadeModule{
 		Usage:   "#末班车 发车 [1/2]|每日；#末班车 1/2/3 选路或选票（2/4/6站后构筑异能票）；#末班车 状态|票夹|图鉴|下车|确认|帮助；#末班车 试跑 [1-3顺序，最多10位]（只读模拟）；终点赢纪念章。",
 		Example: "#末班车 发车", Run: train,
 	},
+	{
+		ID: "harbor", Label: "雾港", Category: "游戏", Commands: []string{"雾港", "身份卡", "雾港地图", "继续"},
+		Summary: "六程雾港航程",
+		Usage:   "#雾港 入港 灯师|信使|潜客；启程；1|2；扎营|返航|接力|修灯；档案|设置 夜蓝|琥珀|极简|详细、教学、地图、身份卡、回顾、帮助；别名 #继续 #身份卡 #雾港地图。",
+		Example: "#雾港 入港 灯师", RenderBound: true, Run: harbor,
+	},
 }
 
 func init() {
@@ -192,6 +198,12 @@ func Handle(ctx context.Context, db *store.Store, disabled []string, bot, chat, 
 		fields := strings.Fields(args)
 		if len(fields) > 0 && fields[0] == "试跑" {
 			return previewTrain(ctx, nil, mod, in, fields)
+		}
+	}
+	if mod.ID == "harbor" {
+		fields := strings.Fields(args)
+		if len(fields) == 1 && fields[0] == "启程" {
+			in.HarborLinks = harborLinks(ctx, db, blocked, in)
 		}
 	}
 	if mod.ID == "gazette" {

@@ -43,14 +43,14 @@ func (r *Registry) registerBuiltins() {
 	})
 	r.register(&funcTool{
 		name:   "qq_arcade",
-		desc:   "只读查询 QQ 游乐场的规则、街报、当前局面、#末班车 试跑 和菜谱，为玩家做向导。query 必须是 # 开头的中文玩家指令；游戏写操作会被拒绝，本工具不会代玩家执行任何操作。",
-		params: schema(`{"type":"object","properties":{"query":{"type":"string","description":"# 开头的中文只读查询，例如 #游戏帮助 末班车、#街报、#末班车 状态、#末班车 试跑 123、#冰箱 番茄 鸡蛋"}},"required":["query"]}`),
+		desc:   "只读查询 QQ 游乐场的规则、街报、当前局面、#末班车 试跑、菜谱和雾港档案/教学/地图/身份卡/回顾，为玩家做向导。雾港身份仅来自当前原始触发消息，参数只接受 query，不能指定玩家或角色；雾港写操作（入港、启程、1/2、扎营、返航、接力、修灯、设置）与其他游戏写操作都会拒绝，本工具不代玩家操作。",
+		params: schema(`{"type":"object","properties":{"query":{"type":"string","description":"# 开头的中文只读查询，例如 #游戏帮助 末班车、#街报、#末班车 状态、#末班车 试跑 123、#冰箱 番茄 鸡蛋、#雾港、#继续、#雾港 教学、#雾港 档案、#身份卡、#雾港地图"}},"required":["query"]}`),
 		exec:   toolArcade,
 	})
 	r.register(&funcTool{
 		name:   "qq_arcade_image",
-		desc:   "仅当玩家明确要求查看程序图时，把 #街景、#鱼缸、#星图 [随机/短语]、#像素岛 [随机/短语/@8位世界码] 生成的 PNG 被动发到当前会话；也支持夜雨、金昏、雪夜、配方1等生图词。成功后返回图说明与分享码供转告玩家。不会改动游戏数据，发送失败时直接报错。",
-		params: schema(`{"type":"object","properties":{"query":{"type":"string","description":"只允许 #街景、#鱼缸、#星图 [短语] 或 #像素岛 [短语]"},"final":{"type":"boolean","description":"是否作为最终答复并结束回合；需要转告分享码时用 false"}},"required":["query"]}`),
+		desc:   "仅当玩家明确要求查看程序图时，把 #街景、#鱼缸、#星图 [随机/短语]、#像素岛 [随机/短语/@8位世界码] 生成的 PNG 被动发到当前会话；也支持夜雨、金昏、雪夜、配方1等生图词。雾港支持 #身份卡、#雾港 身份卡、#雾港地图、#雾港 地图，把当前玩家的身份卡或雾港地图 PNG 被动发到当前会话，身份只取当前原始触发消息。成功后返回图说明与分享码供转告玩家。不会改动游戏数据，不代玩家操作，发送失败时直接报错。",
+		params: schema(`{"type":"object","properties":{"query":{"type":"string","description":"只允许 #街景、#鱼缸、#星图 [短语]、#像素岛 [短语]，或雾港图片 #身份卡、#雾港 身份卡、#雾港地图、#雾港 地图"},"final":{"type":"boolean","description":"是否作为最终答复并结束回合；需要转告分享码时用 false"}},"required":["query"]}`),
 		exec:   toolArcadeImage,
 	})
 	r.register(&funcTool{
