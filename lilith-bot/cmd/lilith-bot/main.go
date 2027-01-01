@@ -30,7 +30,7 @@ import (
 	"lilith-bot/internal/style"
 )
 
-const usage = "usage: lilith-bot <run|doctor|style-check|memory-mcp|memory-refresh|memory-targets|import-legacy|version> [flags]\n" +
+const usage = "usage: lilith-bot <run|doctor|style-check|arcade-preview|memory-mcp|memory-refresh|memory-targets|import-legacy|version> [flags]\n" +
 	"       lilith-bot config validate [-config path]"
 
 func main() {
@@ -46,6 +46,8 @@ func main() {
 		err = cmdDoctor(os.Args[2:])
 	case "style-check":
 		err = cmdStyleCheck(os.Args[2:])
+	case "arcade-preview":
+		err = cmdArcadePreview(os.Args[2:])
 	case "memory-mcp":
 		err = cmdMemoryMCP(os.Args[2:])
 	case "memory-refresh":
@@ -63,7 +65,7 @@ func main() {
 		return
 	case "-h", "--help", "help":
 		fmt.Println("lilith-bot", app.Version, "— Go QQ bot runtime")
-		fmt.Println("commands: run | doctor | style-check | memory-mcp | memory-refresh | memory-targets | config validate | import-legacy | version")
+		fmt.Println("commands: run | doctor | style-check | arcade-preview | memory-mcp | memory-refresh | memory-targets | config validate | import-legacy | version")
 		return
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])

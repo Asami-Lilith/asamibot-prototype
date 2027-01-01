@@ -13,11 +13,13 @@
  */
 
 import { bootstrapConfig } from './src/config/bootstrap.js'
+import { defaultWorkspaceRoot, readConfigFile } from './src/config/index.js'
 import { createLogger } from './src/logging.js'
 import { QQRuntime } from './src/chat/runtime.js'
 import { AgentChannel } from './src/agent/channel.js'
 import { registerAccountSearch } from './src/search-provider.js'
 import { registerTools } from './src/chat/tools.js'
+import { registerArcade } from './src/chat/arcade.js'
 
 export const name = 'dsh-qq'
 // sessionData is required by DSH >= 0.4 for seeding a new agent session with
@@ -36,6 +38,25 @@ function loggerFor(ctx) {
 
 export { loadConfig } from './src/config/index.js'
 
+function noEnabledQqBotError(error) {
+  return typeof error === 'string' && error.startsWith('no enabled QQ bot:')
+}
+
+function arcadeWorkspaceRoot(configPath, rowConfig) {
+  const envRoot = process.env.DSH_QQ_WORKSPACE_ROOT
+  if (typeof envRoot === 'string' && envRoot.trim()) return envRoot.trim()
+  if (typeof rowConfig?.workspaceRoot === 'string' && rowConfig.workspaceRoot.trim()) {
+    return rowConfig.workspaceRoot.trim()
+  }
+  try {
+    const fileConfig = readConfigFile(configPath)
+    if (typeof fileConfig?.workspaceRoot === 'string' && fileConfig.workspaceRoot.trim()) {
+      return fileConfig.workspaceRoot.trim()
+    }
+  } catch {}
+  return defaultWorkspaceRoot()
+}
+
 export function apply(ctx, rowConfig = {}) {
   const logger = loggerFor(ctx)
   try {
@@ -49,6 +70,13 @@ export function apply(ctx, rowConfig = {}) {
 function applyInner(ctx, rowConfig, logger) {
   const { path, config, source, error, envFile } = bootstrapConfig(rowConfig)
   if (!config) {
+    if (noEnabledQqBotError(error)) {
+      const workspaceRoot = arcadeWorkspaceRoot(path, rowConfig)
+      if (registerArcade(ctx, { workspaceRoot }, logger)) {
+        logger.info('[dsh-qq] all QQ bots disabled; qq_arcade registered without starting the QQ gateway')
+        return
+      }
+    }
     logger.error(`[dsh-qq] ${error}`)
     return
   }
@@ -91,6 +119,7 @@ function applyInner(ctx, rowConfig, logger) {
   })
 
   registerTools(ctx, runtime, logger, config)
+  registerArcade(ctx, runtime, logger)
   logger.info('[dsh-qq] plugin applied')
 
   return { runtime }
