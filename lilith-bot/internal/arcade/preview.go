@@ -203,6 +203,9 @@ func previewDispatch(ctx context.Context, db *store.Store, blocked arcadeDisable
 		Bot: bot, Chat: chat, User: user,
 		Now: arcadeNow(now),
 	}
+	if mod.ID == "harbor" || mod.ID == "night" {
+		in = dollResolveInput(ctx, db, blocked, in)
+	}
 	fields := strings.Fields(args)
 	switch command {
 	case "街报":
@@ -319,6 +322,17 @@ func previewWhitelist(command string, fields []string) previewAccess {
 			return previewStaticRule
 		}
 	case "身份卡", "雾港地图", "继续":
+		if len(fields) == 0 {
+			return previewReadState
+		}
+	case "捏人":
+		if len(fields) == 0 {
+			return previewReadState
+		}
+		if len(fields) == 1 && previewHasWord(word, "选项", "options", "帮助", "help") {
+			return previewStaticRule
+		}
+	case "角色卡":
 		if len(fields) == 0 {
 			return previewReadState
 		}

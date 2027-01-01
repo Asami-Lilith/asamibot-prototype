@@ -79,7 +79,7 @@ func TestAcceptancePlayerJourney(t *testing.T) {
 	menu := acceptanceHandle(t, db, bot, chat, user, "menu-open", "#游乐场")
 	for _, command := range []string{
 		"#街报", "#凑局", "#冰箱", "#猫旅", "#旅册", "#造街", "#街景",
-		"#剧场", "#片单", "#末班车", "#深潜", "#破译", "#钓鱼",
+		"#剧场", "#片单", "#捏人", "#角色卡", "#末班车", "#深潜", "#破译", "#钓鱼",
 		"#星图", "#擂台", "#灯阵", "#雾港", "#跑团", "#团况",
 	} {
 		if !strings.Contains(menu.Text, command) {
@@ -89,7 +89,7 @@ func TestAcceptancePlayerJourney(t *testing.T) {
 	examples := acceptanceMenuExamples(t, menu.Text)
 	want := []string{
 		"#街报", "#凑局 发起 桌游", "#冰箱 番茄 鸡蛋", "#猫旅 出发",
-		"#造街 书店", "#剧场 开拍", "#末班车 发车", "#深潜 开始",
+		"#造街 书店", "#剧场 开拍", "#捏人", "#末班车 发车", "#深潜 开始",
 		"#破译 0123", "#钓鱼 浅滩", "#星图", "#擂台 发起", "#灯阵 11",
 		"#雾港 入港 灯师", "#跑团 开团 灯师",
 	}
@@ -123,6 +123,10 @@ func TestAcceptancePlayerJourney(t *testing.T) {
 			sky, skyKey = res, key
 			if w, h := acceptancePNG(t, res.PNG); w < 64 || h < 64 {
 				t.Fatalf("star map too small: %dx%d", w, h)
+			}
+		} else if example == "#捏人" {
+			if w, h := acceptancePNG(t, res.PNG); w < 64 || h < 64 {
+				t.Fatalf("doll card too small: %dx%d", w, h)
 			}
 		} else if len(res.PNG) != 0 {
 			t.Fatalf("unexpected image from %q: %d bytes", example, len(res.PNG))

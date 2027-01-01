@@ -427,8 +427,8 @@ func harborEntryResume(p harborPlayer, s harborState) string {
 		p.Step+1, p.Oil, harborEntryMaxOil, p.Cargo, s.Light, s.Relay, preview)
 }
 
-func harborEntryCardResult(p harborPlayer, s harborState, worldMap bool, title string) Result {
-	png := harborCard(p, s, worldMap)
+func harborEntryCardResult(p harborPlayer, s harborState, worldMap bool, dollCode, title string) Result {
+	png := harborCardWithDoll(p, s, worldMap, dollCode)
 	text := title
 	if len(png) == 0 {
 		text += "\n图像暂未生成，可稍后重试只读命令。"
@@ -702,7 +702,7 @@ func harbor(in Input) Result {
 		if !hasPlayer {
 			return harborEntryReply(harborEntryNoProfileText(), st, false)
 		}
-		return harborEntryCardResult(*p, st, false, "【雾港身份卡】只读")
+		return harborEntryCardResult(*p, st, false, in.DollCode, "【雾港身份卡】只读")
 	case "雾港地图":
 		if args != "" {
 			return harborEntryReply("雾港地图指令只读且不带参数。\n下一步：#雾港 帮助", st, false)
@@ -711,7 +711,7 @@ func harbor(in Input) Result {
 		if hasPlayer {
 			profile = *p
 		}
-		return harborEntryCardResult(profile, st, true, "【雾港地图】只读｜塔光与全港玩家共享")
+		return harborEntryCardResult(profile, st, true, "", "【雾港地图】只读｜塔光与全港玩家共享")
 	case "雾港":
 	default:
 		return harborEntryReply(harborEntryHelp(), st, false)
@@ -763,7 +763,7 @@ func harbor(in Input) Result {
 		if hasPlayer {
 			profile = *p
 		}
-		return harborEntryCardResult(profile, st, true, "【雾港地图】只读｜塔光与全港玩家共享")
+		return harborEntryCardResult(profile, st, true, "", "【雾港地图】只读｜塔光与全港玩家共享")
 	case "身份卡":
 		if len(fields) != 1 {
 			return harborEntryReply("身份卡指令只读且不带参数。\n下一步：#雾港 身份卡", st, false)
@@ -771,7 +771,7 @@ func harbor(in Input) Result {
 		if !hasPlayer {
 			return harborEntryReply(harborEntryNoProfileText(), st, false)
 		}
-		return harborEntryCardResult(*p, st, false, "【雾港身份卡】只读")
+		return harborEntryCardResult(*p, st, false, in.DollCode, "【雾港身份卡】只读")
 	case "继续":
 		if len(fields) != 1 {
 			return harborEntryReply("继续指令只读且不带参数。\n下一步：#雾港 帮助", st, false)

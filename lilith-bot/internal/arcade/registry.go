@@ -93,6 +93,12 @@ var arcadeModules = []arcadeModule{
 		Example: "#剧场 开拍", Run: stage,
 	},
 	{
+		ID: "doll", Label: "潮汐衣橱", Category: "创作", Commands: []string{"捏人", "角色卡"},
+		Summary: "16bit像素角色换装与角色卡",
+		Usage:   "#捏人 查看草稿；#捏人 随机|选项|帮助；#捏人 导入 外观码|使用|保存 1-3|切换 1-3；#捏人 性别=女 长发 樱粉；#角色卡 生成当前角色卡 PNG。",
+		Example: "#捏人", RenderBound: true, Run: doll,
+	},
+	{
 		ID: "train", Label: "末班车", Category: "游戏", Commands: []string{"末班车"},
 		Summary: "每日七站选路肉鸽构筑",
 		Usage:   "#末班车 发车 [1/2]|每日；#末班车 1/2/3 选路或选票（2/4/6站后构筑异能票）；#末班车 状态|票夹|图鉴|下车|确认|帮助；#末班车 试跑 [1-3顺序，最多10位]（只读模拟）；终点赢纪念章。",
@@ -211,6 +217,9 @@ func Handle(ctx context.Context, db *store.Store, disabled []string, bot, chat, 
 		if len(fields) == 1 && fields[0] == "启程" {
 			in.HarborLinks = harborLinks(ctx, db, blocked, in)
 		}
+	}
+	if mod.ID == "harbor" || mod.ID == "night" {
+		in = dollResolveInput(ctx, db, blocked, in)
 	}
 	if mod.ID == "gazette" {
 		return arcadeGazette(ctx, db, blocked, in)

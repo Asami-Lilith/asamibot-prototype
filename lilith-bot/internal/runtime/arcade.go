@@ -30,6 +30,7 @@ var arcadeDirectNames = map[string]string{
 	"灯阵": "灯阵", "街报": "街报", "凑局": "凑局", "冰箱": "冰箱",
 	"猫旅": "猫旅", "旅册": "旅册", "造街": "造街", "街景": "街景",
 	"剧场": "剧场", "片单": "片单", "末班车": "末班车",
+	"捏人": "捏人", "角色卡": "角色卡",
 }
 
 var harborDirectArgs = map[string]bool{
@@ -85,6 +86,9 @@ func arcadeDirectWhitelist(fields []string) string {
 		}
 		return fields[0]
 	}
+	if fields[0] == "捏人" || fields[0] == "角色卡" {
+		return "#" + strings.Join(fields, " ")
+	}
 	if fields[0] == "跑团" && nightDirectArgs[fields[1]] {
 		return "#" + strings.Join(fields, " ")
 	}
@@ -98,17 +102,25 @@ func (a *actor) classifyInbound(in *model.Inbound) command {
 	if in == nil || a.m == nil || a.m.cfg == nil {
 		return cmdNone
 	}
+	target := arcadeCanonicalContent(in.Content)
+	if arcadeRoleCardRoute(target) && arcadeCommandAllowed(a.m.cfg, in) && arcade.Match(target) {
+		return cmdArcade
+	}
 	if cmd := classify(in.Content, a.m.cfg.Commands.Enabled, a.m.cfg.Rest.IsEnabled()); cmd != cmdNone {
 		return cmd
 	}
 	if !arcadeCommandAllowed(a.m.cfg, in) {
 		return cmdNone
 	}
-	target := arcadeCanonicalContent(in.Content)
 	if target != "" && arcade.Match(target) {
 		return cmdArcade
 	}
 	return cmdNone
+}
+
+func arcadeRoleCardRoute(target string) bool {
+	return target == "#角色卡" || strings.HasPrefix(target, "#角色卡 ") ||
+		target == "/角色卡" || strings.HasPrefix(target, "/角色卡 ")
 }
 
 func arcadeCommandAllowed(cfg *config.Loaded, in *model.Inbound) bool {

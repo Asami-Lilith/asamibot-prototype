@@ -27,6 +27,7 @@ type nightMember struct {
 	User   string `json:"u"`
 	Role   string `json:"r"`
 	Joined int64  `json:"j"`
+	Doll   string `json:"d,omitempty"`
 	Vote   int    `json:"v,omitempty"`
 	Auto   bool   `json:"a,omitempty"`
 }
@@ -59,6 +60,7 @@ type nightState struct {
 	EndedAt   int64         `json:"ended_at,omitempty"`
 	FinalText string        `json:"final,omitempty"`
 	Serial    uint64        `json:"serial,omitempty"`
+	dollOn    bool
 }
 
 func nightLoad(raw json.RawMessage) *nightState {
@@ -250,6 +252,9 @@ func night(in Input) Result {
 	now := arcadeNow(in.Now)
 	nowNS := nightAt(now)
 	st := nightLoad(in.State)
+	if st != nil {
+		st.dollOn = in.DollOn
+	}
 	command := strings.TrimSpace(strings.TrimLeft(
 		strings.TrimSpace(in.Command), "#/"))
 	args := strings.TrimSpace(in.Args)
@@ -401,10 +406,11 @@ func nightOpen(st *nightState, in Input, fields []string,
 		Phase:   nightPhaseLobby,
 		Host:    in.User,
 		Seed:    tableSeed,
-		Members: []nightMember{{User: in.User, Role: role, Joined: nowNS}},
+		Members: []nightMember{{User: in.User, Role: role, Joined: nowNS, Doll: dollSnapshot(in)}},
 		StartAt: nowNS,
 		LastAt:  nowNS,
 		Serial:  serial,
+		dollOn:  in.DollOn,
 	}
 	return nightReply(
 		"雾港夜班已开桌。团长 "+alias(in.User)+" 选择 "+role+"。\n"+
@@ -451,7 +457,7 @@ func nightJoin(st *nightState, in Input, fields []string,
 			"发送 #团况 查看名单，或等待下一桌。")
 	}
 	st.Members = append(st.Members, nightMember{
-		User: in.User, Role: role, Joined: nowNS,
+		User: in.User, Role: role, Joined: nowNS, Doll: dollSnapshot(in),
 	})
 	st.LastAt = nowNS
 	next := "继续发送 #跑团 加入 灯师|潜客|信使"
@@ -502,7 +508,7 @@ func nightStart(st *nightState, in Input, fields []string,
 	res := nightReply(
 		"已出发，进入雾港夜班4幕。\n"+nightSceneView(st),
 		st, "成员发送 #跑团 1 或 #跑团 2；人齐即结算，团长可发送 #跑团 催场。")
-	res.PNG = nightCard(*st)
+	res.PNG = nightCardWithDoll(*st, st.dollOn)
 	return res
 }
 
@@ -701,7 +707,7 @@ func nightResolve(st *nightState, now time.Time, nowNS int64, _ bool) Result {
 				"/"+strconv.Itoa(nightMaxScore)+"。\n"+
 				nightClampText(st.FinalText, 520),
 			st, "发送 #跑团 战报 查看完整记录；发送 #跑团 开团 灯师 开启下一桌。")
-		res.PNG = nightCard(*st)
+		res.PNG = nightCardWithDoll(*st, st.dollOn)
 		return res
 	}
 	st.Act++

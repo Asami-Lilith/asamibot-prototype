@@ -44,6 +44,8 @@ var panelsGroupGames = []panelGameEntry{
 	{Name: "#像素岛", Desc: "按世界码生成像素岛"},
 	{Name: "#剧场", Desc: "群友接力四幕短剧"},
 	{Name: "#街报", Desc: "查看今日群内小报"},
+	{Name: "#捏人", Desc: "潮汐衣橱角色定制"},
+	{Name: "#角色卡", Desc: "生成潮汐衣橱角色卡"},
 	{Name: "#游戏帮助", Desc: "查看全部玩法用法"},
 }
 
@@ -526,8 +528,9 @@ func syncPanelsMenu(ctx context.Context, api panelsAPI, apply bool) panelsMenuRe
 		return report
 	}
 
+	managed := panelGameSet(panelsC2CGames)
 	updated := false
-	if !panelsRawItemsEqual(existing, merged) {
+	if !panelsMenuItemsEqual(existing, merged, managed) {
 		if _, err := api.UpdateMenu(ctx, merged); err != nil {
 			report.Status = "error"
 			report.Error = panelsErrorCode(err)
@@ -551,9 +554,9 @@ func syncPanelsMenu(ctx context.Context, api panelsAPI, apply bool) panelsMenuRe
 	report.OtherItems = countMenuOther(post)
 	report.GameItems = len(post) - report.OtherItems
 	report.RestWakeup = countRestWakeup(post)
-	preserved := menuOtherItems(existing, panelGameSet(panelsC2CGames))
+	preserved := menuOtherItems(existing, managed)
 	ok := len(post) <= panelsMenuLimit &&
-		panelsRawItemsEqual(post, merged) &&
+		panelsMenuItemsEqual(post, merged, managed) &&
 		panelsRawItemsContainAll(post, preserved)
 	report.Verified = &ok
 	if !ok {
@@ -749,6 +752,43 @@ func panelsRawItemsEqual(a, b []json.RawMessage) bool {
 		}
 	}
 	return true
+}
+
+func panelsMenuItemsEqual(a, b []json.RawMessage, managed map[string]struct{}) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		ag, aok := menuGameSemantics(a[i], managed)
+		bg, bok := menuGameSemantics(b[i], managed)
+		if aok || bok {
+			if !aok || !bok || ag != bg {
+				return false
+			}
+			continue
+		}
+		if !panelRawJSONEqual(a[i], b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+type panelMenuGameSemantics struct {
+	Type        string `json:"type"`
+	Name        string `json:"name"`
+	SendMessage string `json:"send_message"`
+}
+
+func menuGameSemantics(raw json.RawMessage, managed map[string]struct{}) (panelMenuGameSemantics, bool) {
+	var item panelMenuGameSemantics
+	if json.Unmarshal(raw, &item) != nil || item.Type != "send_message" {
+		return panelMenuGameSemantics{}, false
+	}
+	if _, ok := managed[normalizePanelCommand(item.SendMessage)]; !ok {
+		return panelMenuGameSemantics{}, false
+	}
+	return item, true
 }
 
 func panelsRawItemsContainAll(haystack, needles []json.RawMessage) bool {

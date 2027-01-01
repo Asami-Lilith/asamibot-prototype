@@ -25,6 +25,10 @@ type colorRGBA = color.RGBA
 // harborCard renders the harbor passport or route chart. It is deterministic
 // for a given player, shared state, and time of voyage.
 func harborCard(p harborPlayer, s harborState, worldMap bool) []byte {
+	return harborCardWithDoll(p, s, worldMap, "")
+}
+
+func harborCardWithDoll(p harborPlayer, s harborState, worldMap bool, dollCode string) []byte {
 	p.Step = harborClamp(p.Step, 0, 6)
 	p.Oil = harborClamp(p.Oil, 0, 12)
 	p.Cargo = harborClamp(p.Cargo, 0, 99)
@@ -33,7 +37,7 @@ func harborCard(p harborPlayer, s harborState, worldMap bool) []byte {
 	if worldMap {
 		return harborRenderRouteMap(p, s)
 	}
-	return harborRenderPassport(p, s)
+	return harborRenderPassportDoll(p, s, dollCode)
 }
 
 func harborTheme(theme string) harborColors {
@@ -174,7 +178,7 @@ func harborCoinIcon(c *harborCanvas, x, y int, co colorRGBA) {
 	c.rect(x+4, y+2, 2, 6, colorAlpha(colorRGBA{R: 255, G: 255, B: 255, A: 255}, 90))
 }
 
-func harborRenderPassport(p harborPlayer, s harborState) []byte {
+func harborRenderPassportDoll(p harborPlayer, s harborState, dollCode string) []byte {
 	t := harborTheme(p.Theme)
 	c := newHarborCanvas(320, 450, t.ink)
 
@@ -327,7 +331,9 @@ func harborRenderPassport(p harborPlayer, s harborState) []byte {
 		c.rect(x, 259, 1, 92, colorAlpha(t.foam, 36))
 	}
 	roleName, jobKind := harborJob(p.Job)
-	harborPortrait(c, 67, 325, jobKind, t)
+	if !harborDollBlit(c, dollCode, 37, 260, 60, 80) {
+		harborPortrait(c, 67, 325, jobKind, t)
+	}
 	c.rect(33, 342, 68, 7, t.deep)
 	c.textCenter(67, 343, roleName, 1, t.paper)
 

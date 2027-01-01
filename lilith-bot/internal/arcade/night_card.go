@@ -11,6 +11,10 @@ const (
 // nightCard renders the deterministic pixel crew photo for a departed or
 // finished Fog Harbor night-shift table.
 func nightCard(st nightState) []byte {
+	return nightCardWithDoll(st, true)
+}
+
+func nightCardWithDoll(st nightState, useDoll bool) []byte {
 	t := harborTheme("夜蓝")
 	c := newHarborCanvas(nightCardW, nightCardH, t.ink)
 	const horizon = 102
@@ -57,7 +61,7 @@ func nightCard(st nightState) []byte {
 		if i%2 == 1 {
 			baseY--
 		}
-		nightCardCrew(c, slots[i], baseY, i, member.Role, st.Seed, t)
+		nightCardCrew(c, slots[i], baseY, i, member.Role, member.Doll, st.Seed, useDoll, t)
 	}
 	nightCardRail(c, t, members, slots)
 	nightCardHUD(c, st, weather, len(members), t)
@@ -289,14 +293,17 @@ func nightCardRoleTint(role string, t harborColors) colorRGBA {
 	}
 }
 
-func nightCardCrew(c *harborCanvas, x, baseY, index int, role string, seed uint64, t harborColors) {
+func nightCardCrew(c *harborCanvas, x, baseY, index int, role, dollCode string, seed uint64, useDoll bool, t harborColors) {
 	kind := nightCardRoleKind(role)
 	tint := nightCardRoleTint(role, t)
 	if kind == 1 {
 		c.disc(x+18, baseY-32, 8, colorAlpha(t.glow, 24))
 		c.disc(x+18, baseY-32, 5, colorAlpha(t.glow, 46))
 	}
-	harborPortrait(c, x, baseY, kind, t)
+	dollDrawn := useDoll && harborDollBlit(c, dollCode, x-21, baseY-56, 42, 56)
+	if !dollDrawn {
+		harborPortrait(c, x, baseY, kind, t)
+	}
 
 	// Each crew member gets a matching scarf and a deterministic shoulder trim.
 	scarf := harborMix(tint, t.deep, 0.22)

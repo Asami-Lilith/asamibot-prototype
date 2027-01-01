@@ -19,13 +19,14 @@ type panelsFakeServer struct {
 	t  *testing.T
 	mu sync.Mutex
 
-	panels      map[string]qq.PanelRecord
-	groupTarget map[string][]string
-	menu        []json.RawMessage
-	menuVersion int64
-	writes      []string
-	menuReads   int
-	panelReads  int
+	panels       map[string]qq.PanelRecord
+	groupTarget  map[string][]string
+	menu         []json.RawMessage
+	menuVersion  int64
+	menuDefaults bool
+	writes       []string
+	menuReads    int
+	panelReads   int
 }
 
 func panelsWriteJSON(w http.ResponseWriter, status int, body string) {
@@ -137,7 +138,21 @@ func (f *panelsFakeServer) serve(w http.ResponseWriter, r *http.Request) {
 		f.menuReads++
 		resp := qq.MenuResponse{Version: f.menuVersion}
 		if f.menu != nil {
-			resp.Menu = &qq.MenuPayload{Items: append([]json.RawMessage(nil), f.menu...)}
+			items := append([]json.RawMessage(nil), f.menu...)
+			if f.menuDefaults {
+				managed := panelGameSet(panelsC2CGames)
+				for i, raw := range items {
+					if _, ok := menuGameSemantics(raw, managed); ok {
+						var item map[string]any
+						if json.Unmarshal(raw, &item) == nil {
+							item["desc"] = ""
+							item["is_admin"] = false
+							items[i] = json.RawMessage(mustPanelsJSON(f.t, item))
+						}
+					}
+				}
+			}
+			resp.Menu = &qq.MenuPayload{Items: items}
 		}
 		panelsWriteJSON(w, http.StatusOK, mustPanelsJSON(f.t, resp))
 	case r.Method == http.MethodPut && r.URL.Path == "/v2/menu":
@@ -204,11 +219,14 @@ func assertPanelsOutputSafe(t *testing.T, output string) {
 	for _, forbidden := range []string{
 		"bot_secret_id", "app_secret_id", "client_secret_value", "token_secret_value",
 		"p_created_secret", "p_own_secret", "p_legacy_secret", "p_other_secret",
-		"secret_group_one", "secret_group_two", "#rest", "#resume", "#角色", "外部链接",
+		"secret_group_one", "secret_group_two", "#rest", "#resume", "外部链接",
 	} {
 		if strings.Contains(output, forbidden) {
 			t.Fatalf("output leaked %q: %s", forbidden, output)
 		}
+	}
+	if strings.Contains(strings.ReplaceAll(output, "#角色卡", ""), "#角色") {
+		t.Fatalf("output leaked legacy role command: %s", output)
 	}
 }
 
@@ -255,14 +273,14 @@ func TestCmdPanelsDefaultIsReadOnlyAndRedacted(t *testing.T) {
 	}
 	grp := out.Bots[0].Group
 	if grp == nil || grp.OwnStatus != "present" || grp.OwnItems != 1 || grp.LegacyPanels != 1 ||
-		grp.LegacyOtherItems != 4 || grp.LegacyMissing != 15 {
+		grp.LegacyOtherItems != 4 || grp.LegacyMissing != 17 {
 		t.Fatalf("group report = %+v", grp)
 	}
 	c2c := out.Bots[0].C2C
 	if c2c == nil || c2c.MenuItemCount != 4 || c2c.OtherItems != 4 || c2c.RestWakeup != 2 {
 		t.Fatalf("c2c report = %+v", c2c)
 	}
-	if len(out.GroupCommands) != len(panelsGroupGames) || len(out.C2CCommands) != len(panelsC2CGames) {
+	if len(out.GroupCommands) != 17 || len(out.C2CCommands) != 15 {
 		t.Fatalf("command names = %d/%d", len(out.GroupCommands), len(out.C2CCommands))
 	}
 	fake.mu.Lock()
@@ -277,14 +295,12 @@ func TestCmdPanelsDefaultIsReadOnlyAndRedacted(t *testing.T) {
 
 func TestCmdPanelsApplyCreatesOwnAndPreservesLegacyAndMenu(t *testing.T) {
 	fake, srv := newPanelsFakeServer(t)
-	legacyLink := json.RawMessage(`{"type":"link","name":"外部链接","link":"https://example.com","extra":{"keep":true}}`)
 	fake.addPanel("p_legacy_secret", qq.PanelRecord{
 		PanelID: "p_legacy_secret", Scope: qq.PanelScopeGroup, TargetType: qq.PanelTargetSpecific,
 		Panel: qq.PanelPayload{Items: []json.RawMessage{
 			json.RawMessage(`{"type":"command","name":"#rest","desc":"休眠"}`),
 			json.RawMessage(`{"type":"command","name":"#resume","desc":"唤醒"}`),
 			json.RawMessage(`{"type":"command","name":"#角色","desc":"角色"}`),
-			legacyLink,
 		}, Remark: panelsLegacyRemark},
 	}, []string{"secret_group_one", "secret_group_two"})
 	fake.addPanel("p_other_secret", qq.PanelRecord{
@@ -309,8 +325,8 @@ func TestCmdPanelsApplyCreatesOwnAndPreservesLegacyAndMenu(t *testing.T) {
 		t.Fatalf("output = %+v", out)
 	}
 	grp := out.Bots[0].Group
-	if grp == nil || grp.Status != "ok" || grp.OwnStatus != "created" || grp.OwnItems != 15 ||
-		grp.LegacyPanels != 1 || grp.LegacyOtherItems != 4 || grp.LegacyAdded != 15 ||
+	if grp == nil || grp.Status != "ok" || grp.OwnStatus != "created" || grp.OwnItems != 17 ||
+		grp.LegacyPanels != 1 || grp.LegacyOtherItems != 3 || grp.LegacyAdded != 17 ||
 		grp.LegacyUpdated != 1 || grp.LegacyMissing != 0 || grp.Verified == nil || !*grp.Verified {
 		t.Fatalf("group report = %+v", grp)
 	}
@@ -327,16 +343,15 @@ func TestCmdPanelsApplyCreatesOwnAndPreservesLegacyAndMenu(t *testing.T) {
 	}
 	own := fake.panels["p_created_secret"]
 	if own.TargetType != qq.PanelTargetAll || own.Scope != qq.PanelScopeGroup ||
-		own.Panel.Remark != panelsOwnRemark || len(own.Panel.Items) != 15 {
+		own.Panel.Remark != panelsOwnRemark || len(own.Panel.Items) != 17 {
 		t.Fatalf("own panel = %+v", own)
 	}
 	legacy := fake.panels["p_legacy_secret"]
-	if legacy.Panel.Remark != panelsLegacyRemark || len(legacy.Panel.Items) != 19 ||
-		!panelsRawItemsEqual(legacy.Panel.Items[:4], []json.RawMessage{
+	if legacy.Panel.Remark != panelsLegacyRemark || len(legacy.Panel.Items) != 20 ||
+		!panelsRawItemsEqual(legacy.Panel.Items[:3], []json.RawMessage{
 			json.RawMessage(`{"type":"command","name":"#rest","desc":"休眠"}`),
 			json.RawMessage(`{"type":"command","name":"#resume","desc":"唤醒"}`),
 			json.RawMessage(`{"type":"command","name":"#角色","desc":"角色"}`),
-			legacyLink,
 		}) {
 		t.Fatalf("legacy panel = %+v", legacy)
 	}
@@ -392,6 +407,69 @@ func TestCmdPanelsScopeIsolation(t *testing.T) {
 	}
 }
 
+func TestCmdPanelsC2CSemanticVerifyAndIdempotent(t *testing.T) {
+	fake, srv := newPanelsFakeServer(t)
+	fake.menuDefaults = true
+	fake.setMenu(
+		json.RawMessage(`{"type":"send_message","name":"休眠","send_message":"#rest"}`),
+		json.RawMessage(`{"type":"send_message","name":"唤醒","send_message":"#resume"}`),
+	)
+	cfg := writePanelsTestConfig(t, srv.URL)
+	var buf bytes.Buffer
+	if err := cmdPanels([]string{"-config", cfg, "-scope", "c2c", "-apply"}, &buf); err != nil {
+		t.Fatalf("first cmdPanels: %v\n%s", err, buf.String())
+	}
+	out := decodePanelsOutput(t, buf.Bytes())
+	c2c := out.Bots[0].C2C
+	if c2c == nil || c2c.Status != "ok" || c2c.Verified == nil || !*c2c.Verified ||
+		c2c.MenuItemCount != 10 || c2c.GameItems != 8 || c2c.OtherItems != 2 || c2c.RestWakeup != 2 {
+		t.Fatalf("first c2c report = %+v", c2c)
+	}
+	fake.mu.Lock()
+	if len(fake.writes) != 1 || fake.writes[0] != "PUT /v2/menu" {
+		fake.mu.Unlock()
+		t.Fatalf("first writes = %v", fake.writes)
+	}
+	fake.mu.Unlock()
+
+	buf.Reset()
+	if err := cmdPanels([]string{"-config", cfg, "-scope", "c2c", "-apply"}, &buf); err != nil {
+		t.Fatalf("second cmdPanels: %v\n%s", err, buf.String())
+	}
+	out = decodePanelsOutput(t, buf.Bytes())
+	c2c = out.Bots[0].C2C
+	if c2c == nil || c2c.Status != "ok" || c2c.Verified == nil || !*c2c.Verified {
+		t.Fatalf("second c2c report = %+v", c2c)
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if len(fake.writes) != 1 {
+		t.Fatalf("second sync repeated PUT: %v", fake.writes)
+	}
+	if fake.menuReads != 4 {
+		t.Fatalf("menu reads = %d", fake.menuReads)
+	}
+}
+
+func TestPanelsMenuItemsEqualSemantics(t *testing.T) {
+	managed := panelGameSet(panelsC2CGames)
+	game := json.RawMessage(`{"type":"send_message","name":"游乐场","send_message":"#游乐场"}`)
+	gameDefaults := json.RawMessage(`{"desc":"","is_admin":false,"name":"游乐场","send_message":"#游乐场","type":"send_message"}`)
+	gameChanged := json.RawMessage(`{"desc":"","is_admin":false,"name":"改","send_message":"#游乐场","type":"send_message"}`)
+	other := json.RawMessage(`{"type":"send_message","name":"休眠","send_message":"#rest"}`)
+	otherExtra := json.RawMessage(`{"type":"send_message","name":"休眠","send_message":"#rest","is_admin":false}`)
+
+	if !panelsMenuItemsEqual([]json.RawMessage{other, game}, []json.RawMessage{other, gameDefaults}, managed) {
+		t.Fatal("managed game default fields should be ignored")
+	}
+	if panelsMenuItemsEqual([]json.RawMessage{other, gameChanged}, []json.RawMessage{other, gameDefaults}, managed) {
+		t.Fatal("managed game semantic name change should fail")
+	}
+	if panelsMenuItemsEqual([]json.RawMessage{otherExtra, game}, []json.RawMessage{other, gameDefaults}, managed) {
+		t.Fatal("unmanaged item default fields must remain strict")
+	}
+}
+
 func TestMergeLegacyPanelPreservesRawAndAvoidsDuplicates(t *testing.T) {
 	existing := []json.RawMessage{
 		json.RawMessage(`{"type":"command","name":"#rest","desc":"休眠"}`),
@@ -402,7 +480,7 @@ func TestMergeLegacyPanelPreservesRawAndAvoidsDuplicates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(merged) != 17 || stats.added != 14 || stats.retained != 2 || stats.remaining != 0 {
+	if len(merged) != 19 || stats.added != 16 || stats.retained != 2 || stats.remaining != 0 {
 		t.Fatalf("len=%d stats=%+v", len(merged), stats)
 	}
 	var custom qq.PanelItem
@@ -414,6 +492,28 @@ func TestMergeLegacyPanelPreservesRawAndAvoidsDuplicates(t *testing.T) {
 	}
 	if !panelRawJSONEqual(merged[2], existing[2]) {
 		t.Fatal("unrelated link payload changed")
+	}
+}
+
+func TestPanelsDollCatalogAddsOnlyGroupItems(t *testing.T) {
+	if len(panelsGroupGames) != 17 || len(panelsC2CGames) != 15 {
+		t.Fatalf("catalog sizes = %d/%d", len(panelsGroupGames), len(panelsC2CGames))
+	}
+	group := panelGameSet(panelsGroupGames)
+	for _, name := range []string{"#捏人", "#角色卡"} {
+		if _, ok := group[normalizePanelCommand(name)]; !ok {
+			t.Fatalf("group catalog missing %s", name)
+		}
+	}
+	c2c := panelCatalogNames(panelsC2CGames)
+	for _, name := range c2c {
+		if name == "#捏人" || name == "#角色卡" {
+			t.Fatalf("C2C catalog changed: %v", c2c)
+		}
+	}
+	if normalizePanelCommand("#角色") == normalizePanelCommand("#角色卡") ||
+		normalizePanelCommand("#角色卡") != "#角色卡" {
+		t.Fatal("role-card command normalization is not exact")
 	}
 }
 
