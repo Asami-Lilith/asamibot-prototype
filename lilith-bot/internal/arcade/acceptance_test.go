@@ -59,7 +59,11 @@ func acceptanceMenuExamples(tb testing.TB, menu string) []string {
 	tb.Helper()
 	var examples []string
 	for _, line := range strings.Split(menu, "\n") {
-		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "例："); ok {
+		line = strings.TrimSpace(line)
+		if _, rest, ok := strings.Cut(line, "例："); ok {
+			if example, _, ok := strings.Cut(rest, "｜"); ok {
+				rest = example
+			}
 			examples = append(examples, strings.TrimSpace(rest))
 		}
 	}
@@ -73,13 +77,21 @@ func TestAcceptancePlayerJourney(t *testing.T) {
 
 	const bot, chat, user = "bot-a", "group-a", "player-secret-123"
 	menu := acceptanceHandle(t, db, bot, chat, user, "menu-open", "#游乐场")
-	for _, command := range []string{"#深潜", "#破译", "#钓鱼", "#星图", "#擂台", "#灯阵"} {
+	for _, command := range []string{
+		"#街报", "#凑局", "#冰箱", "#猫旅", "#旅册", "#造街", "#街景",
+		"#剧场", "#片单", "#末班车", "#深潜", "#破译", "#钓鱼",
+		"#星图", "#擂台", "#灯阵",
+	} {
 		if !strings.Contains(menu.Text, command) {
 			t.Fatalf("menu missing %q: %q", command, menu.Text)
 		}
 	}
 	examples := acceptanceMenuExamples(t, menu.Text)
-	want := []string{"#深潜 开始", "#破译 0123", "#钓鱼 浅滩", "#星图", "#擂台 发起", "#灯阵 11"}
+	want := []string{
+		"#街报", "#凑局 发起 桌游", "#冰箱 番茄 鸡蛋", "#猫旅 出发",
+		"#造街 书店", "#剧场 开拍", "#末班车 发车", "#深潜 开始",
+		"#破译 0123", "#钓鱼 浅滩", "#星图", "#擂台 发起", "#灯阵 11",
+	}
 	if len(examples) != len(want) {
 		t.Fatalf("menu examples = %v, want %v", examples, want)
 	}

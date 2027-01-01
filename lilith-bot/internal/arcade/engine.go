@@ -62,6 +62,7 @@ const (
 type arcadeModule struct {
 	ID          string
 	Label       string
+	Category    string
 	Commands    []string
 	Summary     string
 	Usage       string
@@ -200,7 +201,7 @@ func arcadeValidPNGDigest(digest string) bool {
 
 func arcadeRenderReplayCommand(command string) bool {
 	switch strings.TrimSpace(command) {
-	case "星图", "像素岛", "鱼缸":
+	case "星图", "像素岛", "鱼缸", "街景":
 		return true
 	default:
 		return false

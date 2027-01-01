@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -25,7 +26,7 @@ func replayStore(t *testing.T) *store.Store {
 func TestRenderReplayCommandsRestoreImage(t *testing.T) {
 	ctx := context.Background()
 	original := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
-	for _, command := range []string{"星图", "像素岛", "鱼缸"} {
+	for _, command := range []string{"星图", "像素岛", "鱼缸", "街景"} {
 		t.Run(command, func(t *testing.T) {
 			db := replayStore(t)
 			mod := arcadeModule{
@@ -279,4 +280,41 @@ func TestLegacyAndNonRenderReplayStayTextOnly(t *testing.T) {
 			t.Fatalf("mutating replay = %+v calls=%d, want stored text only", replay, calls.Load())
 		}
 	})
+}
+
+func TestStreetViewReplaysPNGWithoutChangingState(t *testing.T) {
+	ctx := context.Background()
+	db := replayStore(t)
+	original := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
+	const bot, chat, user = "bot-street-replay", "chat-street-replay", "user-street-replay"
+
+	create, err := Handle(ctx, db, nil, bot, chat, user, "street-seed", "#造街 书店", original)
+	if err != nil || strings.Contains(create.Text, "没认出") || strings.Contains(create.Text, "暂未开放") {
+		t.Fatalf("seed street shop = %+v err=%v", create, err)
+	}
+	stateKey := arcadeStateKey("street", bot, chat)
+	envBefore, err := arcadeLoadEnvelope(ctx, db, stateKey)
+	if err != nil || len(envBefore.State) == 0 {
+		t.Fatalf("load street state before view: state=%s err=%v", envBefore.State, err)
+	}
+
+	first, err := Handle(ctx, db, nil, bot, chat, user, "street-view-key", "#街景", original)
+	if err != nil || len(first.PNG) == 0 || first.State != nil {
+		t.Fatalf("first street view = %+v err=%v, want PNG and no module state", first, err)
+	}
+	envAfterView, err := arcadeLoadEnvelope(ctx, db, stateKey)
+	if err != nil || !bytes.Equal(envAfterView.State, envBefore.State) {
+		t.Fatalf("street view mutated module state: before=%s after=%s err=%v",
+			envBefore.State, envAfterView.State, err)
+	}
+
+	replay, err := Handle(ctx, db, nil, bot, chat, user, "street-view-key", "#街景", original.Add(48*time.Hour))
+	if err != nil || replay.Text != first.Text || replay.State != nil || !bytes.Equal(replay.PNG, first.PNG) {
+		t.Fatalf("street view replay = %+v err=%v, want original PNG and text", replay, err)
+	}
+	envAfterReplay, err := arcadeLoadEnvelope(ctx, db, stateKey)
+	if err != nil || !bytes.Equal(envAfterReplay.State, envBefore.State) {
+		t.Fatalf("street view replay mutated module state: before=%s after=%s err=%v",
+			envBefore.State, envAfterReplay.State, err)
+	}
 }

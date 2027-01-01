@@ -21,41 +21,91 @@ const (
 
 var arcadeModules = []arcadeModule{
 	{
-		ID: "dive", Label: "深潜", Commands: []string{"深潜"},
-		Summary: "多人共用一艘船，分配氧气打捞并返航。",
+		ID: "dive", Label: "深潜", Category: "游戏", Commands: []string{"深潜"},
+		Summary: "分工打捞并返航",
 		Usage:   "#深潜 开始|下潜|打捞|上浮|状态|帮助；事件时发 #深潜 稳 或 #深潜 搏。",
 		Example: "#深潜 开始", Run: dive,
 	},
 	{
-		ID: "vault", Label: "破译", Commands: []string{"破译"},
-		Summary: "猜四位数字，共享命中与错位线索。",
+		ID: "vault", Label: "破译", Category: "游戏", Commands: []string{"破译"},
+		Summary: "猜四位数字解线索",
 		Usage:   "#破译 0123 猜一次；#破译 提示；#破译 规则；通关后 #破译 再来。",
 		Example: "#破译 0123", Run: vault,
 	},
 	{
-		ID: "reef", Label: "钓鱼", Commands: []string{"钓鱼", "鱼缸", "鱼谱"},
-		Summary: "群共享鱼缸，按潮汐选钓点集鱼。",
+		ID: "reef", Label: "钓鱼", Category: "游戏", Commands: []string{"钓鱼", "鱼缸", "鱼谱"},
+		Summary: "共享鱼缸按潮汐钓鱼",
 		Usage:   "#钓鱼 [浅滩|礁盘|暗礁|深海]；#鱼缸；#鱼谱。",
 		Example: "#钓鱼 浅滩", RenderBound: true, Run: reef,
 	},
 	{
-		ID: "sky", Label: "星图与像素岛", Commands: []string{"星图", "像素岛"},
-		Summary: "用短语或今日种子生成星图、像素岛。",
-		Usage:   "#星图 [种子短语]；#像素岛 [种子短语]；短语留空用今日种子。",
+		ID: "sky", Label: "星图与像素岛", Category: "创作", Commands: []string{"星图", "像素岛"},
+		Summary: "生成星图与像素岛",
+		Usage:   "#星图|#像素岛 留空用今日种子；可加短语、随机、夜雨/雪夜/金昏、配方1~6、@世界码。",
 		Example: "#星图", RenderBound: true, Run: sky,
 	},
 	{
-		ID: "party", Label: "擂台与碰运气", Commands: []string{"擂台", "碰运气"},
-		Summary: "回合制擂台对决，或掷骰冲今日群榜。",
+		ID: "party", Label: "擂台与碰运气", Category: "游戏", Commands: []string{"擂台", "碰运气"},
+		Summary: "擂台对决或掷骰冲榜",
 		Usage:   "#擂台 发起|加入|陪练|状态|认输，轮到时发招式；#碰运气 开始|再掷|收手|榜。",
 		Example: "#擂台 发起", Run: party,
 	},
 	{
-		ID: "lantern", Label: "灯阵", Commands: []string{"灯阵"},
-		Summary: "5×5 追灯解谜，群友接力点灯。",
+		ID: "lantern", Label: "灯阵", Category: "游戏", Commands: []string{"灯阵"},
+		Summary: "5×5 追灯解谜",
 		Usage:   "#灯阵 11 或 #灯阵 1,1；批量 #灯阵 11 23 34；#灯阵 提示；全灭后 #灯阵 再来。",
 		Example: "#灯阵 11", Run: lantern,
 	},
+	{
+		ID: "gazette", Label: "街报", Category: "生活", Commands: []string{"街报"},
+		Summary: "今日群内小报与进展",
+		Usage:   "#街报（不带参数）；每天按群生成报头、短讯或彩蛋、今日可玩推荐与已启用模块进展。",
+		Example: "#街报",
+	},
+	{
+		ID: "meet", Label: "凑局", Category: "生活", Commands: []string{"凑局"},
+		Summary: "选空闲时间推荐交集",
+		Usage:   "#凑局 发起 桌游|约饭|开黑|散步|读书；#凑局 选 1 3 选时段；#凑局 统计；#凑局 敲定 [编号]；#凑局 退出；#凑局 取消。",
+		Example: "#凑局 发起 桌游", Run: meet,
+	},
+	{
+		ID: "pantry", Label: "冰箱", Category: "生活", Commands: []string{"冰箱"},
+		Summary: "按食材推荐做法",
+		Usage:   "#冰箱 番茄 鸡蛋 [1-240分钟] [换一个]；可加 不辣|清淡|少油|素食|高蛋白|快手；#冰箱 1-24 指定菜谱；只读推荐，不存状态、不回显输入。",
+		Example: "#冰箱 番茄 鸡蛋", Run: pantry,
+	},
+	{
+		ID: "roam", Label: "猫旅", Category: "连载", Commands: []string{"猫旅", "旅册"},
+		Summary: "带纪念物旅行，跨日回信",
+		Usage:   "#猫旅 出发 [沿河|登高|穿夜] [纸伞|糖罐|旧票]（也可用编号 1/2/3）；#猫旅 查看|接回；#旅册 翻盖章收藏。",
+		Example: "#猫旅 出发", Run: roam,
+	},
+	{
+		ID: "street", Label: "造街", Category: "创作", Commands: []string{"造街", "街景"},
+		Summary: "共建商店，街景出图",
+		Usage:   "#造街 书店（书店/茶铺/花店/面包房/面馆/钟表铺/灯铺/唱片行/照相馆/邮局）；#造街 灯光 暖黄|招牌 木牌|装饰 花箱；#造街 点灯 2|换店 花店|退店|状态；#街景 只读生成全景 PNG。",
+		Example: "#造街 书店", RenderBound: true, Run: street,
+	},
+	{
+		ID: "stage", Label: "剧场", Category: "创作", Commands: []string{"剧场", "片单"},
+		Summary: "群友多幕选择拍电影",
+		Usage:   "#剧场 开拍；#剧场 1|2|3 选幕接力（4幕短剧，20分钟）；#片单 看片单；#片单 1-6 回看结局与匿名演职员表。",
+		Example: "#剧场 开拍", Run: stage,
+	},
+	{
+		ID: "train", Label: "末班车", Category: "游戏", Commands: []string{"末班车"},
+		Summary: "每日七站选路肉鸽构筑",
+		Usage:   "#末班车 发车 [1/2]|每日；#末班车 1/2/3 选路或选票（2/4/6站后构筑异能票）；#末班车 状态|票夹|图鉴|下车|确认|帮助；#末班车 试跑 [1-3顺序，最多10位]（只读模拟）；终点赢纪念章。",
+		Example: "#末班车 发车", Run: train,
+	},
+}
+
+func init() {
+	for i := range arcadeModules {
+		if arcadeModules[i].ID == "gazette" {
+			arcadeModules[i].Run = gazette
+		}
+	}
 }
 
 type arcadeDisabledSet struct {
@@ -138,6 +188,15 @@ func Handle(ctx context.Context, db *store.Store, disabled []string, bot, chat, 
 		Command: command, Args: args, Bot: bot, Chat: chat, User: user,
 		Key: key, Now: arcadeNow(now),
 	}
+	if mod.ID == "train" {
+		fields := strings.Fields(args)
+		if len(fields) > 0 && fields[0] == "试跑" {
+			return previewTrain(ctx, nil, mod, in, fields)
+		}
+	}
+	if mod.ID == "gazette" {
+		return arcadeGazette(ctx, db, blocked, in)
+	}
 	return arcadeExecuteModule(ctx, db, mod, in)
 }
 
@@ -199,17 +258,28 @@ func arcadeFindModule(argument string) (arcadeModule, bool) {
 
 func arcadeMenuText(mods []arcadeModule) string {
 	var b strings.Builder
-	b.WriteString("【游乐场】群内共享进度，发指令即可开局\n")
-	for _, mod := range mods {
-		b.WriteString("• #")
-		b.WriteString(strings.Join(mod.Commands, " / #"))
-		b.WriteString("｜")
-		b.WriteString(mod.Summary)
-		b.WriteString("\n  例：")
-		b.WriteString(mod.Example)
-		b.WriteByte('\n')
+	b.WriteString("【游乐场】发指令开局，群内共享进度\n")
+	for _, category := range []string{"生活", "连载", "创作", "游戏"} {
+		wrote := false
+		for _, mod := range mods {
+			if mod.Category != category {
+				continue
+			}
+			if !wrote {
+				b.WriteString(category)
+				b.WriteByte('\n')
+				wrote = true
+			}
+			b.WriteString("• #")
+			b.WriteString(strings.Join(mod.Commands, " #"))
+			b.WriteString(" 例：")
+			b.WriteString(mod.Example)
+			b.WriteString("｜")
+			b.WriteString(mod.Summary)
+			b.WriteByte('\n')
+		}
 	}
-	b.WriteString("下一步：发送 #游戏帮助 模块名 查看详细指令。")
+	b.WriteString("下一步：#游戏帮助 模块名 看详细用法。")
 	return b.String()
 }
 

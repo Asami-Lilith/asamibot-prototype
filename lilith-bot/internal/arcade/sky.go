@@ -27,10 +27,12 @@ var (
 	}
 	skyLandmarkBank = []string{
 		"风铃灯塔", "海雾观象台", "晚潮钟楼", "云上气象站", "远航信号塔",
+		"风车磨坊", "潮蚀遗迹", "跨海旧桥",
 	}
 	skyConstellationBank = []string{
 		"潮汐仪座", "风向标座", "夜航钟座", "银箔帆座", "回声桥座",
 		"霜月环座", "玻璃塔座", "远灯座", "琥珀罗盘座", "云梯座",
+		"风车座", "观象台座", "遗迹座", "渡桥座",
 	}
 	skyStarBank     = []string{"远灯七", "潮汐二", "归航四", "霜月一", "琥珀五", "回声三"}
 	skyWeatherNames = []string{"晴朗", "薄雾", "细雨", "晚风"}
@@ -40,12 +42,20 @@ var (
 type skyWorld struct {
 	Base          uint64
 	Code          string
+	ShareCode     string
 	Place         string
 	Landmark      string
 	Constellation string
 	Star          string
 	Weather       int
 	Mood          int
+	Style         uint8
+	Recipe        uint8
+	Terrain       uint8
+	LandmarkKind  uint8
+	Crossing      uint8
+	Season        uint8
+	Wonder        uint8
 	RAHour        int
 	RAMinute      int
 	DecSouth      bool
@@ -76,14 +86,24 @@ func (r *skyRNG) skyIntn(n int) int {
 func sky(in Input) Result {
 	command := strings.TrimSpace(in.Command)
 	if command != skyCommandIsland && command != skyCommandMap {
-		return Result{Text: "可用指令：#像素岛 [种子短语] 或 #星图 [种子短语]。\n下一步：选择一个指令发送，短语可留空。"}
+		return Result{Text: "可用指令：#像素岛 或 #星图，后接短语、随机、@世界码或配方1~6。\n风格可加在短语前：夜雨、金昏、雪夜。\n下一步：发送 #像素岛 随机 抽取可分享世界。"}
 	}
 
-	base, phrase, ok := skyBaseSeed(in)
-	if !ok {
+	plan, planErr := skyPlanInput(in)
+	switch planErr {
+	case skyPlanTooLong:
 		return Result{Text: fmt.Sprintf("种子短语过长，请控制在 %d 字以内。\n下一步：重发 #%s 加简短短语，或留空使用今日种子。", skyMaxRunes, command)}
+	case skyPlanBadCode:
+		return Result{Text: "世界码无效，应为 @ 加 8 位字母数字。\n下一步：发送 #" + command + " 随机 获取新世界码，或重试对方给出的完整世界码。"}
+	case skyPlanNoKey:
+		return Result{Text: "这次无法抽取随机世界。\n下一步：稍后重新发送 #" + command + " 随机，或改用普通短语。"}
+	case skyPlanBadRecipe:
+		return Result{Text: "编号配方仅支持 配方1~6。\n下一步：重发 #" + command + " 配方1，或选择 夜雨、金昏、雪夜。"}
+	case skyPlanBadStyle:
+		return Result{Text: "一次只能选择一种固定风格：夜雨、金昏、雪夜。\n下一步：重发指令并只保留一个风格词。"}
 	}
-	world := skyBuildWorld(base)
+	world := skyBuildWorld(plan.base)
+	skyApplyWorldPlan(&world, plan)
 	canvas := image.NewNRGBA(image.Rect(0, 0, skyWidth, skyHeight))
 	if command == skyCommandIsland {
 		skyDrawIsland(canvas, world)
@@ -97,9 +117,9 @@ func sky(in Input) Result {
 		return Result{Text: "图像生成暂时失败。\n下一步：稍后重发同一指令。"}
 	}
 	if command == skyCommandIsland {
-		return Result{Text: skyIslandText(world, phrase != ""), PNG: output.Bytes()}
+		return Result{Text: skyIslandText(world, plan.hasPhrase), PNG: output.Bytes()}
 	}
-	return Result{Text: skyMapText(world, phrase != ""), PNG: output.Bytes()}
+	return Result{Text: skyMapText(world, plan.hasPhrase), PNG: output.Bytes()}
 }
 
 func skyBaseSeed(in Input) (uint64, string, bool) {
@@ -133,7 +153,8 @@ func skyBuildWorld(base uint64) skyWorld {
 		{R: 238, G: 214, B: 127, A: 255},
 		{R: 156, G: 184, B: 245, A: 255},
 	}
-	return skyWorld{
+	variants := skyVariantsFor(base)
+	world := skyWorld{
 		Base:          base,
 		Code:          fmt.Sprintf("%04X", (base>>48)&0xffff),
 		Place:         skyPlaceBank[rng.skyIntn(len(skyPlaceBank))],
@@ -148,30 +169,77 @@ func skyBuildWorld(base uint64) skyWorld {
 		DecDegree:     rng.skyIntn(61),
 		DecMinute:     rng.skyIntn(60),
 		Accent:        accentPalette[rng.skyIntn(len(accentPalette))],
+		Terrain:       variants.Terrain,
+		LandmarkKind:  variants.Landmark,
+		Crossing:      variants.Crossing,
+		Season:        variants.Season,
+		Wonder:        variants.Wonder,
 	}
+	skyVariantLabels(&world)
+	return world
 }
 
 func skyIslandText(world skyWorld, hasPhrase bool) string {
-	next := "下一步：#星图 留空可查看同一世界今日的夜空。"
-	if hasPhrase {
-		next = "下一步：#星图 后接同一短语，可查看同一世界的夜空。"
+	next := "下一步：#星图 留空可查看同一世界今日的夜空；发 随机 可得分享码，可加 夜雨/金昏/雪夜 或发 配方1~6。"
+	if world.ShareCode != "" {
+		next = fmt.Sprintf("下一步：#星图 %s 可跨群查看同一世界夜空；风格 夜雨/金昏/雪夜，配方1~6。", world.ShareCode)
+	} else if world.Recipe != 0 {
+		next = fmt.Sprintf("下一步：#星图 配方%d 可查看同一世界夜空；风格 夜雨/金昏/雪夜。", world.Recipe)
+	} else if hasPhrase && world.Style != 0 {
+		next = "下一步：#星图 保留同一短语与风格，可查看同一世界夜空；配方1~6 可换固定组合。"
+	} else if hasPhrase {
+		next = "下一步：#星图 后接同一短语可看夜空；可加 夜雨/金昏/雪夜，或发 配方1~6。"
 	}
-	return fmt.Sprintf("像素岛「%s」已生成｜世界 %s｜%s·%s｜地标：%s。\n%s",
-		world.Place, world.Code, skyMoodNames[world.Mood], skyWeatherNames[world.Weather], world.Landmark, next)
+	scene := fmt.Sprintf("像素岛「%s」｜世界 %s｜%s·%s｜地形：%s·地标：%s｜%s·过境：%s",
+		world.Place, world.Code, skyMoodNames[world.Mood], skyWeatherLabel(world.Weather),
+		skyTerrainNames[world.Terrain], world.Landmark, skySeasonNames[world.Season], skyCrossingNames[world.Crossing])
+	if world.Style != 0 {
+		scene += "｜风格：" + skyStyleNames[world.Style]
+	}
+	if world.Wonder != 0 {
+		scene += "｜稀有：" + skyWonderNames[world.Wonder]
+	}
+	if world.Recipe != 0 {
+		scene += fmt.Sprintf("｜配方%d：%s", world.Recipe, skyRecipes[world.Recipe-1].name)
+	}
+	if world.ShareCode != "" {
+		scene += "｜世界码 " + world.ShareCode + "（跨群可复现）"
+	}
+	return scene + "\n" + next
 }
 
 func skyMapText(world skyWorld, hasPhrase bool) string {
-	next := "下一步：#像素岛 留空可回到同一世界今日的岛屿。"
-	if hasPhrase {
-		next = "下一步：#像素岛 后接同一短语，可回到同一世界的岛屿。"
+	next := "下一步：#像素岛 留空可回到同一世界今日的岛屿；发 随机 可得分享码，可加 夜雨/金昏/雪夜 或发 配方1~6。"
+	if world.ShareCode != "" {
+		next = fmt.Sprintf("下一步：#像素岛 %s 可跨群回到同一世界；风格 夜雨/金昏/雪夜，配方1~6。", world.ShareCode)
+	} else if world.Recipe != 0 {
+		next = fmt.Sprintf("下一步：#像素岛 配方%d 可回到同一世界；风格 夜雨/金昏/雪夜。", world.Recipe)
+	} else if hasPhrase && world.Style != 0 {
+		next = "下一步：#像素岛 保留同一短语与风格，可回到同一世界；配方1~6 可换固定组合。"
+	} else if hasPhrase {
+		next = "下一步：#像素岛 后接同一短语可回岛屿；可加 夜雨/金昏/雪夜，或发 配方1~6。"
 	}
 	hemisphere := "N"
 	if world.DecSouth {
 		hemisphere = "S"
 	}
-	return fmt.Sprintf("星图「%s」夜空｜世界 %s｜星座：%s｜主星：%s。\n天文记录：赤经 %02d时%02d分，赤纬 %s%02d°%02d′，编号 SKY-%s。\n%s",
+	scene := fmt.Sprintf("星图「%s」｜世界 %s｜星座：%s·主星：%s｜星象对应：%s｜过境：%s",
 		world.Place, world.Code, world.Constellation, world.Star,
-		world.RAHour, world.RAMinute, hemisphere, world.DecDegree, world.DecMinute, world.Code, next)
+		skyLandmarkNames[world.LandmarkKind], skyCrossingNames[world.Crossing])
+	if world.Style != 0 {
+		scene += "｜风格：" + skyStyleNames[world.Style]
+	}
+	if world.Wonder != 0 {
+		scene += "｜稀有：" + skyWonderNames[world.Wonder]
+	}
+	if world.Recipe != 0 {
+		scene += fmt.Sprintf("｜配方%d：%s", world.Recipe, skyRecipes[world.Recipe-1].name)
+	}
+	if world.ShareCode != "" {
+		scene += "｜世界码 " + world.ShareCode + "（跨群可复现）"
+	}
+	return fmt.Sprintf("%s。\n天文记录：赤经 %02d时%02d分，赤纬 %s%02d°%02d′，编号 SKY-%s。\n%s",
+		scene, world.RAHour, world.RAMinute, hemisphere, world.DecDegree, world.DecMinute, world.Code, next)
 }
 
 func skyAbs(value int) int {
@@ -653,7 +721,8 @@ func skyCloudWisp(img *image.NRGBA, x, y, width int, main, shade color.NRGBA) {
 }
 
 func skyDrawIsland(img *image.NRGBA, world skyWorld) {
-	pal := skyIslandPalette(world)
+	pal := skyStyledIslandPalette(world)
+	shape := skyIslandShapeFor(world)
 	rng := skyRNG{State: world.Base ^ 0xc0ffee123456789}
 	horizon := 650
 	skyVerticalGradient(img, 0, horizon, pal.SkyTop, pal.SkyLow)
@@ -695,6 +764,7 @@ func skyDrawIsland(img *image.NRGBA, world skyWorld) {
 	skyDisk(img, sunX, sunY, sunRadius+28, color.NRGBA{pal.Celestial.R, pal.Celestial.G, pal.Celestial.B, 34})
 	skyDisk(img, sunX, sunY, sunRadius, pal.Celestial)
 	skyDisk(img, sunX+18, sunY+16, sunRadius-3, color.NRGBA{255, 255, 255, 22})
+	skyDrawIslandWonder(img, world, sunX, sunY)
 
 	skyMountainRange(img, world, horizon-8, 82, pal.Far, "far")
 	skyMountainRange(img, world, horizon+16, 56, pal.Mid, "mid")
@@ -716,59 +786,86 @@ func skyDrawIsland(img *image.NRGBA, world skyWorld) {
 		skyRect(img, sunX-width/2+rng.skyIntn(24)-12, y, sunX+width/2+rng.skyIntn(24)-12, y+3,
 			color.NRGBA{pal.Celestial.R, pal.Celestial.G, pal.Celestial.B, alpha})
 	}
+	skyDrawIslandCrossing(img, world, pal, horizon, sunX, sunY)
 
-	baseShadow := make([]image.Point, len(skyIslandShore))
-	for i, p := range skyIslandShore {
+	baseShadow := make([]image.Point, len(shape.Shore))
+	for i, p := range shape.Shore {
 		baseShadow[i] = image.Pt(p.X+8, p.Y+12)
 	}
 	skyPolygon(img, baseShadow, color.NRGBA{2, 12, 25, 100})
-	skyPolygon(img, skyIslandShore, pal.LandDark)
+	skyPolygon(img, shape.Shore, pal.LandDark)
 
-	cliffBand := []image.Point{
-		{54, 944}, {140, 896}, {230, 846}, {340, 822}, {455, 836}, {566, 882}, {676, 940},
-		{604, 934}, {492, 900}, {366, 884}, {242, 900}, {126, 936},
+	cliffBand := make([]image.Point, 0, len(shape.Ridge)*2)
+	cliffBand = append(cliffBand, shape.Ridge...)
+	for i := len(shape.Ridge) - 1; i >= 0; i-- {
+		p := shape.Ridge[i]
+		bottomY := skyContourY(shape.Bottom, p.X)
+		if bottomY-p.Y < 32 {
+			bottomY = p.Y + 32
+		}
+		cliffBand = append(cliffBand, image.Pt(p.X, bottomY-7))
 	}
 	skyPolygon(img, cliffBand, pal.Land)
 	grassCap := make([]image.Point, 0, 14)
-	for _, p := range skyIslandRidge {
+	for _, p := range shape.Ridge {
 		grassCap = append(grassCap, image.Pt(p.X, p.Y-8))
 	}
-	for i := len(skyIslandRidge) - 1; i >= 0; i-- {
-		p := skyIslandRidge[i]
+	for i := len(shape.Ridge) - 1; i >= 0; i-- {
+		p := shape.Ridge[i]
 		grassCap = append(grassCap, image.Pt(p.X, p.Y+14))
 	}
 	skyPolygon(img, grassCap, pal.Grass)
-	for i := 0; i+1 < len(skyIslandRidge); i++ {
-		skyLine(img, skyIslandRidge[i].X, skyIslandRidge[i].Y-6, skyIslandRidge[i+1].X, skyIslandRidge[i+1].Y-6, 5, pal.GrassLight)
+	for i := 0; i+1 < len(shape.Ridge); i++ {
+		skyLine(img, shape.Ridge[i].X, shape.Ridge[i].Y-6, shape.Ridge[i+1].X, shape.Ridge[i+1].Y-6, 5, pal.GrassLight)
 	}
-	for i := 0; i < 16; i++ {
-		x := 80 + rng.skyIntn(560)
-		y := skyContourY(skyIslandRidge, x) + 24 + rng.skyIntn(22)
+	minX, maxX := shape.Ridge[0].X, shape.Ridge[len(shape.Ridge)-1].X
+	for i := 0; i < 15; i++ {
+		x := minX + 28 + rng.skyIntn(maxX-minX-56)
+		y := skyContourY(shape.Ridge, x) + 24 + rng.skyIntn(22)
 		skyRect(img, x, y, x+18+rng.skyIntn(30), y+3, color.NRGBA{pal.LandDark.R, pal.LandDark.G, pal.LandDark.B, 90})
 	}
 
-	lighthouseX := 404 + rng.skyIntn(64)
-	cottageX := 226 + rng.skyIntn(20)
-	treeXs := []int{122, 172, 548, 608}
-	lighthouseY := skyContourY(skyIslandRidge, lighthouseX) + 2
-	cottageY := skyContourY(skyIslandRidge, cottageX) + 4
-
-	waterY := skyContourY(skyIslandBottom, lighthouseX) + 6
-	skyReflect(img, lighthouseX, waterY, 30, 144, pal.Tower, &rng)
-	skyReflect(img, lighthouseX+8, waterY, 8, 118, pal.Window, &rng)
-	skyReflect(img, cottageX, skyContourY(skyIslandBottom, cottageX)+6, 54, 86, pal.Tower, &rng)
-	for _, treeX := range treeXs {
-		treeGround := skyContourY(skyIslandRidge, treeX) + 2
-		skyPine(img, treeX, treeGround, 86+rng.skyIntn(20), pal)
-		skyReflect(img, treeX, skyContourY(skyIslandBottom, treeX)+6, 34, 92, pal.Grass, &rng)
+	anchors := [...]int{430, 350, 560, 356}
+	landmarkX := anchors[world.Terrain] + rng.skyIntn(21) - 10
+	landmarkX = skyClamp(landmarkX, minX+72, maxX-72)
+	waterY := skyContourY(shape.Bottom, landmarkX) + 6
+	reflectWidth, reflectHeight := 42, 112
+	reflectColor := pal.Tower
+	switch world.LandmarkKind {
+	case 1:
+		reflectWidth, reflectHeight = 58, 104
+	case 2:
+		reflectWidth, reflectHeight, reflectColor = 74, 68, pal.TowerShade
+	case 3:
+		reflectWidth, reflectHeight = 132, 48
 	}
-	skyCottage(img, cottageX, cottageY, pal)
-	skyLighthouse(img, lighthouseX, lighthouseY, world.Mood, pal)
+	skyReflect(img, landmarkX, waterY, reflectWidth, reflectHeight, reflectColor, &rng)
 
-	for x := 96; x < 628; x += 34 {
-		leftY := skyContourY(skyIslandBottom, x) + 2
+	treeFractions := [...]int{14, 27, 72, 86}
+	for _, fraction := range treeFractions {
+		treeX := minX + (maxX-minX)*fraction/100 + rng.skyIntn(15) - 7
+		clearance := 54
+		if world.LandmarkKind == 3 {
+			clearance = 112
+		}
+		if skyAbs(treeX-landmarkX) < clearance {
+			if treeX < landmarkX {
+				treeX = landmarkX - clearance - rng.skyIntn(18)
+			} else {
+				treeX = landmarkX + clearance + rng.skyIntn(18)
+			}
+		}
+		treeX = skyClamp(treeX, minX+18, maxX-18)
+		treeGround := skyContourY(shape.Ridge, treeX) + 2
+		skySeasonTree(img, treeX, treeGround, 80+rng.skyIntn(18), world.Season, pal)
+		skyReflect(img, treeX, skyContourY(shape.Bottom, treeX)+6, 30, 84, pal.Grass, &rng)
+	}
+	skyDrawLandmark(img, world, shape, landmarkX, pal)
+
+	for x := minX + 42; x < maxX-28; x += 34 {
+		leftY := skyContourY(shape.Bottom, x) + 2
 		rightX := x + 18 + rng.skyIntn(8)
-		rightY := skyContourY(skyIslandBottom, rightX) + 2
+		rightY := skyContourY(shape.Bottom, rightX) + 2
 		skyLine(img, x, leftY, rightX, rightY, 2, pal.Foam)
 	}
 
@@ -923,6 +1020,18 @@ func skyIslandWeather(img *image.NRGBA, world skyWorld, pal skyIslandColors) {
 			skyLine(img, x+span/2, y-12, x+span, y+3, 2, color.NRGBA{255, 246, 225, 42})
 			skyLine(img, x+30, y+34, x+span+46, y+20, 2, color.NRGBA{255, 255, 255, 32})
 		}
+	case skyWeatherSnow:
+		shape := skyIslandShapeFor(world)
+		snowCap := color.NRGBA{239, 246, 248, 210}
+		for i := 0; i+1 < len(shape.Ridge); i++ {
+			a, b := shape.Ridge[i], shape.Ridge[i+1]
+			skyLine(img, a.X, a.Y-7, b.X, b.Y-7, 4, color.NRGBA{snowCap.R, snowCap.G, snowCap.B, 150})
+		}
+		for i := 0; i < 145; i++ {
+			x, y := rng.skyIntn(skyWidth), 80+rng.skyIntn(940)
+			size := 1 + rng.skyIntn(3)
+			skyRect(img, x, y, x+size, y+size, color.NRGBA{244, 249, 250, uint8(90 + rng.skyIntn(110))})
+		}
 	}
 }
 
@@ -934,12 +1043,17 @@ func skyIslandFrame(img *image.NRGBA, world skyWorld, pal skyIslandColors) {
 	skyRect(img, skyWidth-26, 24, skyWidth-24, skyHeight-24, line)
 	skyLabel(img, 42, 42, "ISLE / WORLD "+world.Code, 3, pal.Text, pal.Shadow)
 	moods := []string{"DAWN", "DAY", "DUSK", "NIGHT"}
-	weathers := []string{"CLEAR", "MIST", "RAIN", "BREEZE"}
+	weathers := []string{"CLEAR", "MIST", "RAIN", "BREEZE", "SNOW"}
 	skyLabel(img, 42, 68, moods[world.Mood]+" / "+weathers[world.Weather], 2, pal.Text, pal.Shadow)
 	skyRect(img, 0, 1124, skyWidth, skyHeight, color.NRGBA{5, 12, 24, 155})
 	skyRect(img, 36, 1138, skyWidth-36, 1140,
 		color.NRGBA{world.Accent.R, world.Accent.G, world.Accent.B, 210})
-	skyLabel(img, 42, 1154, "SKYLINE "+world.Code+" / ISLAND", 3, pal.Text, pal.Shadow)
+	bottom := "SKYLINE " + world.Code + " / ISLAND / OMEN " + skyCrossingCodes[world.Crossing]
+	if world.Wonder != skyWonderNone {
+		bottom += " / RARE"
+		skyLabel(img, 620, 42, "RARE "+skyWonderCodes[world.Wonder], 2, pal.Window, pal.Shadow)
+	}
+	skyLabel(img, 42, 1154, bottom, 3, pal.Text, pal.Shadow)
 }
 
 func skyDrawStarMap(img *image.NRGBA, world skyWorld) {
@@ -950,6 +1064,7 @@ func skyDrawStarMap(img *image.NRGBA, world skyWorld) {
 	skyVerticalGradient(img, 0, skyHeight, top, bottom)
 
 	skyDrawNebulaField(img, world)
+	skyDrawStarRare(img, world)
 
 	// Faint celestial grid under the stars.
 	grid := color.NRGBA{165, 204, 215, 22}
@@ -985,6 +1100,7 @@ func skyDrawStarMap(img *image.NRGBA, world skyWorld) {
 
 	skyDrawConstellation(img, world, rng)
 	skyDrawComet(img, world, rng)
+	skyDrawCrossingAsterism(img, world)
 	skyStarMapFrame(img, world)
 }
 
@@ -1161,10 +1277,8 @@ func skyDrawStarDust(img *image.NRGBA, world skyWorld, phase float64) {
 }
 
 func skyDrawConstellation(img *image.NRGBA, world skyWorld, rng skyRNG) {
-	nodes := []image.Point{
-		{182, 760}, {302, 612}, {430, 455}, {612, 292},
-		{724, 408}, {642, 612}, {474, 792}, {508, 520},
-	}
+	baseNodes, edges, mainIndex := skyConstellationTemplate(world)
+	nodes := append([]image.Point(nil), baseNodes...)
 	flip := rng.skyIntn(2) == 0
 	shiftX, shiftY := rng.skyIntn(45)-22, rng.skyIntn(54)-27
 	for i := range nodes {
@@ -1173,9 +1287,6 @@ func skyDrawConstellation(img *image.NRGBA, world skyWorld, rng skyRNG) {
 		}
 		nodes[i].X += shiftX + rng.skyIntn(21) - 10
 		nodes[i].Y += shiftY + rng.skyIntn(21) - 10
-	}
-	edges := [][2]int{
-		{0, 1}, {1, 2}, {2, 3}, {3, 4}, {3, 6}, {4, 5}, {5, 6}, {5, 7}, {2, 7},
 	}
 	for _, edge := range edges {
 		a, b := nodes[edge[0]], nodes[edge[1]]
@@ -1186,10 +1297,6 @@ func skyDrawConstellation(img *image.NRGBA, world skyWorld, rng skyRNG) {
 		skyLine(img, a.X, a.Y, b.X, b.Y, 1, color.NRGBA{224, 233, 232, 205})
 	}
 
-	mainIndex := 3
-	if flip {
-		mainIndex = 4
-	}
 	for index, node := range nodes {
 		radius := 20
 		core := color.NRGBA{244, 241, 224, 255}
@@ -1249,7 +1356,11 @@ func skyStarMapFrame(img *image.NRGBA, world skyWorld) {
 	skyRect(img, 24, 24, 26, skyHeight-24, frame)
 	skyRect(img, skyWidth-26, 24, skyWidth-24, skyHeight-24, frame)
 	skyLabel(img, 42, 42, "STAR MAP / WORLD "+world.Code, 3, text, shadow)
-	skyLabel(img, 42, 69, "NEBULA FIELD / NIGHT", 2, text, shadow)
+	skyLabel(img, 42, 69, "NEBULA FIELD / NIGHT / OMEN "+skyCrossingCodes[world.Crossing], 2, text, shadow)
+	if world.Wonder != skyWonderNone {
+		skyLabel(img, 620, 42, "RARE "+skyWonderCodes[world.Wonder], 2,
+			color.NRGBA{world.Accent.R, world.Accent.G, world.Accent.B, 255}, shadow)
+	}
 	skyRect(img, 0, 1052, skyWidth, skyHeight, color.NRGBA{4, 10, 22, 186})
 	skyRect(img, 36, 1068, skyWidth-36, 1070,
 		color.NRGBA{world.Accent.R, world.Accent.G, world.Accent.B, 215})
@@ -1262,5 +1373,5 @@ func skyStarMapFrame(img *image.NRGBA, world skyWorld) {
 		fmt.Sprintf("RA %02dH %02dM / DEC %s%02dD %02dM / SKY-%s",
 			world.RAHour, world.RAMinute, hemisphere, world.DecDegree, world.DecMinute, world.Code),
 		2, text, shadow)
-	skyLabel(img, 42, 1154, "SKY WORLD / CONSTELLATION RECORD", 2, text, shadow)
+	skyLabel(img, 42, 1154, "SKY WORLD / CONSTELLATION RECORD / "+skyCrossingCodes[world.Crossing], 2, text, shadow)
 }

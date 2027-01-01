@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"lilith-bot/internal/store"
 )
@@ -501,6 +502,9 @@ func TestMatchOnlyExplicitCompleteCommands(t *testing.T) {
 		"#游乐场", "/游戏帮助", "#游戏帮助 灯阵", "#深潜", "/深潜 开始",
 		"#破译 0123", "/钓鱼 浅滩", "#鱼缸", "/鱼谱", "#星图 夜航",
 		"#像素岛", "#擂台 发起", "/碰运气 开始", "#灯阵 11",
+		"#街报", "/街报", "#凑局 发起 桌游", "/猫旅 出发", "#旅册",
+		"#造街 书店", "/街景", "#剧场 开拍", "#片单", "#冰箱 番茄 鸡蛋",
+		"#末班车 发车",
 	}
 	for _, text := range valid {
 		if !Match(text) {
@@ -510,6 +514,8 @@ func TestMatchOnlyExplicitCompleteCommands(t *testing.T) {
 	invalid := []string{
 		"", "游乐场", "# 游乐场", "##游乐场", "#游乐场abc", "#深潜abc",
 		"#灯阵岛", "#游戏帮", "#未知", "/", "#", "#破译0123",
+		"#街报abc", "#凑局abc", "#猫旅abc", "#旅册abc", "#造街abc",
+		"#街景abc", "#剧场abc", "#片单abc", "#冰箱abc", "#末班车abc",
 	}
 	for _, text := range invalid {
 		if Match(text) {
@@ -523,13 +529,18 @@ func TestHandleMenuHelpAndDisabled(t *testing.T) {
 	now := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
 
 	menu, err := Handle(ctx, nil, nil, "b", "c", "u", "k", "#游乐场", now)
-	if err != nil || len(menu.Text) > arcadeMaxOutputBytes {
-		t.Fatalf("menu response too large or errored: len=%d err=%v", len(menu.Text), err)
+	if err != nil || len(menu.Text) > arcadeMaxOutputBytes || utf8.RuneCountInString(menu.Text) > 520 {
+		t.Fatalf("menu response too large or errored: bytes=%d runes=%d err=%v",
+			len(menu.Text), utf8.RuneCountInString(menu.Text), err)
 	}
 	for _, want := range []string{
-		"【游乐场】", "#深潜", "#破译", "#钓鱼 / #鱼缸 / #鱼谱", "#星图 / #像素岛",
-		"#擂台 / #碰运气", "#灯阵", "#深潜 开始", "#破译 0123", "#钓鱼 浅滩",
-		"#星图", "#擂台 发起", "#灯阵 11", "下一步：",
+		"【游乐场】", "生活", "连载", "创作", "游戏",
+		"#街报", "#凑局", "#猫旅", "#旅册", "#造街", "#街景", "#剧场", "#片单",
+		"#冰箱", "#末班车", "#深潜", "#破译", "#钓鱼", "#鱼缸", "#鱼谱",
+		"#星图", "#像素岛", "#擂台", "#碰运气", "#灯阵",
+		"#街报", "#凑局 发起 桌游", "#猫旅 出发", "#造街 书店", "#剧场 开拍",
+		"#冰箱 番茄 鸡蛋", "#末班车 发车", "#深潜 开始", "#破译 0123",
+		"#钓鱼 浅滩", "#星图", "#擂台 发起", "#灯阵 11", "下一步：",
 	} {
 		if !strings.Contains(menu.Text, want) {
 			t.Fatalf("menu missing aligned example %q: %q", want, menu.Text)
@@ -546,10 +557,30 @@ func TestHandleMenuHelpAndDisabled(t *testing.T) {
 	if !strings.Contains(partialMenu.Text, "#灯阵 11") {
 		t.Fatalf("enabled module missing from menu: %q", partialMenu.Text)
 	}
+	filteredMenu, err := Handle(ctx, nil, []string{"gazette", " STREET ", "train"}, "b", "c", "u", "k", "#游乐场", now)
+	if err != nil {
+		t.Fatalf("filtered menu: %v", err)
+	}
+	for _, hidden := range []string{"#街报", "#造街", "#街景", "#末班车"} {
+		if strings.Contains(filteredMenu.Text, hidden) {
+			t.Fatalf("disabled command %q still in menu: %q", hidden, filteredMenu.Text)
+		}
+	}
+	if !strings.Contains(filteredMenu.Text, "#冰箱") || !strings.Contains(filteredMenu.Text, "#猫旅") {
+		t.Fatalf("enabled new modules missing from filtered menu: %q", filteredMenu.Text)
+	}
 
 	help, err := Handle(ctx, nil, nil, "b", "c", "u", "k", "#游戏帮助", now)
-	if err != nil || !strings.Contains(help.Text, "#灯阵 / #") && !strings.Contains(help.Text, "#灯阵｜") {
+	if err != nil || len(help.Text) > arcadeMaxOutputBytes {
 		t.Fatalf("help overview missing lantern: %+v err=%v", help, err)
+	}
+	for _, want := range []string{
+		"【游戏帮助】", "#街报｜", "#凑局｜", "#猫旅 / #旅册｜", "#造街 / #街景｜",
+		"#剧场 / #片单｜", "#冰箱｜", "#末班车｜", "#灯阵｜", "下一步：",
+	} {
+		if !strings.Contains(help.Text, want) {
+			t.Fatalf("help overview missing %q: %q", want, help.Text)
+		}
 	}
 	detail, err := Handle(ctx, nil, nil, "b", "c", "u", "k", "#游戏帮助 lantern", now)
 	if err != nil {
@@ -564,6 +595,20 @@ func TestHandleMenuHelpAndDisabled(t *testing.T) {
 	if err != nil || !strings.Contains(reefHelp.Text, "【钓鱼】") || !strings.Contains(reefHelp.Text, "#钓鱼 浅滩") {
 		t.Fatalf("command alias help failed: %+v err=%v", reefHelp, err)
 	}
+	for _, tc := range []struct{ name, want string }{
+		{"街报", "【街报】"},
+		{"street", "【造街】"},
+		{"猫旅", "【猫旅】"},
+		{"stage", "【剧场】"},
+		{"凑局", "【凑局】"},
+		{"pantry", "【冰箱】"},
+		{"train", "【末班车】"},
+	} {
+		res, err := Handle(ctx, nil, nil, "b", "c", "u", "k", "#游戏帮助 "+tc.name, now)
+		if err != nil || !strings.Contains(res.Text, tc.want) || !strings.Contains(res.Text, "下一步") {
+			t.Fatalf("help %q = %+v err=%v, want %q", tc.name, res, err, tc.want)
+		}
+	}
 
 	disabledHelp, err := Handle(ctx, nil, []string{"lantern"}, "b", "c", "u", "k", "#游戏帮助 灯阵", now)
 	if err != nil || !strings.Contains(disabledHelp.Text, "灯阵暂未开放") || !strings.Contains(disabledHelp.Text, "下一步") {
@@ -573,9 +618,23 @@ func TestHandleMenuHelpAndDisabled(t *testing.T) {
 	if err != nil || !strings.Contains(disabledCall.Text, "灯阵暂未开放") || !strings.Contains(disabledCall.Text, "下一步") {
 		t.Fatalf("disabled module feedback wrong: %+v err=%v", disabledCall, err)
 	}
+	disabledGazette, err := Handle(ctx, nil, []string{"gazette"}, "b", "c", "u", "k", "#街报", now)
+	if err != nil || !strings.Contains(disabledGazette.Text, "街报暂未开放") ||
+		!strings.Contains(disabledGazette.Text, "下一步") || strings.Contains(disabledGazette.Text, "短讯") {
+		t.Fatalf("disabled gazette feedback wrong: %+v err=%v", disabledGazette, err)
+	}
+	disabledGazetteHelp, err := Handle(ctx, nil, []string{"gazette"}, "b", "c", "u", "k", "#游戏帮助 街报", now)
+	if err != nil || !strings.Contains(disabledGazetteHelp.Text, "街报暂未开放") {
+		t.Fatalf("disabled gazette help wrong: %+v err=%v", disabledGazetteHelp, err)
+	}
 	paused, err := Handle(ctx, nil, []string{"all"}, "b", "c", "u", "k", "#游乐场", now)
 	if err != nil || !strings.Contains(paused.Text, "暂停开放") || !strings.Contains(paused.Text, "下一步") {
 		t.Fatalf("all-disabled feedback wrong: %+v err=%v", paused, err)
+	}
+	allGazette, err := Handle(ctx, nil, []string{"all"}, "b", "c", "u", "k", "#街报", now)
+	if err != nil || !strings.Contains(allGazette.Text, "暂未开放") ||
+		!strings.Contains(allGazette.Text, "下一步") || strings.Contains(allGazette.Text, "短讯") {
+		t.Fatalf("all-disabled gazette feedback wrong: %+v err=%v", allGazette, err)
 	}
 }
 
@@ -655,5 +714,126 @@ func TestArcadeRunDiveAdapter(t *testing.T) {
 	}
 	if start.State == nil {
 		t.Fatal("dive start did not return state")
+	}
+}
+
+func TestNewModulesRegisteredWithAlignedExamples(t *testing.T) {
+	wants := map[string]struct {
+		label    string
+		commands []string
+		example  string
+		render   bool
+	}{
+		"street":  {"造街", []string{"造街", "街景"}, "#造街 书店", true},
+		"roam":    {"猫旅", []string{"猫旅", "旅册"}, "#猫旅 出发", false},
+		"stage":   {"剧场", []string{"剧场", "片单"}, "#剧场 开拍", false},
+		"meet":    {"凑局", []string{"凑局"}, "#凑局 发起 桌游", false},
+		"pantry":  {"冰箱", []string{"冰箱"}, "#冰箱 番茄 鸡蛋", false},
+		"train":   {"末班车", []string{"末班车"}, "#末班车 发车", false},
+		"gazette": {"街报", []string{"街报"}, "#街报", false},
+	}
+	seen := make(map[string]string)
+	for _, mod := range arcadeModules {
+		for _, command := range mod.Commands {
+			if prev, duplicate := seen[command]; duplicate {
+				t.Fatalf("command %q registered by both %s and %s", command, prev, mod.ID)
+			}
+			seen[command] = mod.ID
+		}
+	}
+	for id, want := range wants {
+		var got arcadeModule
+		found := false
+		for _, mod := range arcadeModules {
+			if mod.ID == id {
+				got, found = mod, true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("module %q is not registered", id)
+		}
+		if got.Label != want.label || got.Run == nil || got.RenderBound != want.render || got.Example != want.example {
+			t.Fatalf("module %q = %+v, want label=%q example=%q render=%v nonnil run",
+				id, got, want.label, want.example, want.render)
+		}
+		if len(got.Commands) != len(want.commands) {
+			t.Fatalf("module %q commands = %v, want %v", id, got.Commands, want.commands)
+		}
+		for _, command := range want.commands {
+			if !Match("#" + command) {
+				t.Fatalf("Match(#%s) = false for module %s", command, id)
+			}
+			foundCmd, ok := arcadeFindCommand(command)
+			if !ok || foundCmd.ID != id {
+				t.Fatalf("find command %q = %+v ok=%v, want %s", command, foundCmd, ok, id)
+			}
+		}
+		if !Match(want.example) {
+			t.Fatalf("example %q for %s does not match", want.example, id)
+		}
+		if byID, ok := arcadeFindModule(id); !ok || byID.ID != id {
+			t.Fatalf("find module by ID %q = %+v ok=%v", id, byID, ok)
+		}
+		if byLabel, ok := arcadeFindModule(want.label); !ok || byLabel.ID != id {
+			t.Fatalf("find module by label %q = %+v ok=%v", want.label, byLabel, ok)
+		}
+		blocked := arcadeDisabledSet{ids: map[string]struct{}{id: {}}}
+		for _, mod := range arcadeEnabledModules(blocked) {
+			if mod.ID == id {
+				t.Fatalf("module %q still enabled when disabled", id)
+			}
+		}
+	}
+	if len(arcadeEnabledModules(arcadeDisabledSet{all: true})) != 0 {
+		t.Fatal("all-disabled arcade still exposes modules")
+	}
+}
+
+func TestNewModuleExamplesReplaySameKey(t *testing.T) {
+	ctx := context.Background()
+	db, _ := arcadeTestStore(t)
+	defer db.Close()
+	now := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
+	const bot, chat, user = "bot-replay-new", "group-replay-new", "user-replay-new"
+	examples := []struct{ id, text string }{
+		{"street", "#造街 书店"},
+		{"roam", "#猫旅 出发"},
+		{"stage", "#剧场 开拍"},
+		{"meet", "#凑局 发起 桌游"},
+		{"pantry", "#冰箱 番茄 鸡蛋"},
+		{"train", "#末班车 发车"},
+	}
+	for i, tc := range examples {
+		key := fmt.Sprintf("new-replay-%d", i)
+		first, err := Handle(ctx, db, nil, bot, chat, user, key, tc.text, now)
+		if err != nil {
+			t.Fatalf("first %s: %v", tc.text, err)
+		}
+		if strings.Contains(first.Text, "没认出") || strings.Contains(first.Text, "暂未开放") ||
+			strings.Contains(first.Text, "暂时无法") {
+			t.Fatalf("example %q rejected: %q", tc.text, first.Text)
+		}
+		stateKey := arcadeStateKey(tc.id, bot, chat)
+		var before []byte
+		okBefore, err := db.GetKV(ctx, stateKey, &before)
+		if err != nil {
+			t.Fatalf("load %s before replay: %v", tc.id, err)
+		}
+		again, err := Handle(ctx, db, nil, bot, chat, user, key, tc.text, now.Add(24*time.Hour))
+		if err != nil {
+			t.Fatalf("replay %s: %v", tc.text, err)
+		}
+		if again.Text != first.Text || len(again.PNG) != 0 {
+			t.Fatalf("replay %s changed response: first=%+v again=%+v", tc.text, first, again)
+		}
+		var after []byte
+		okAfter, err := db.GetKV(ctx, stateKey, &after)
+		if err != nil {
+			t.Fatalf("load %s after replay: %v", tc.id, err)
+		}
+		if okBefore != okAfter || string(before) != string(after) {
+			t.Fatalf("replay %s mutated archive", tc.id)
+		}
 	}
 }
