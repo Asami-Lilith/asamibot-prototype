@@ -28,6 +28,17 @@ type Result struct {
 	Sent    bool
 }
 
+// ArcadeBinding pins arcade tools to the last non-ambient message from the
+// turn's initial batch. Mid-turn steers and other tools' routing fields can
+// change without moving the arcade target or its render key.
+type ArcadeBinding struct {
+	Ambient    bool
+	Trigger    *model.Inbound
+	MsgID      string
+	TriggerKey string
+	TurnKey    string
+}
+
 // Env binds a tool call to the current bot and conversation. Tools must never
 // accept a different target from model arguments.
 type Env struct {
@@ -37,6 +48,7 @@ type Env struct {
 	TurnKey    string
 	TriggerKey string
 	MsgID      string
+	Arcade     *ArcadeBinding
 	Sender     *outbound.Sender
 	Store      *store.Store
 	Memory     *memory.Service

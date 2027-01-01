@@ -1,8 +1,8 @@
 # dsh-qq
 
 > **仓库结构（2026-12）**
-> - `lilith-bot/`：独立 Go 运行时，生产中的 LILI（莉莉丝）与 GM 两个 QQ 机器人都由它承载（频道/群/单聊、去重与可插入回合管线、记忆卡、可插拔 MCP 工具）。见 [lilith-bot/README.md](lilith-bot/README.md)。
-> - 根目录的 `dsh-qq`：DeepSeek Harness QQ 通道插件，已适配 **DSH 0.4.0-rc.2**（Node `^24.22.3 || >=26.13.1`）。DSH 侧的 QQ bot 当前均已停用（由 Go 服务承载），插件保留用于 DSH 原生托管场景。
+> - `lilith-bot/`：独立 Go 运行时，生产中的 LILI（莉莉丝）与 GM 两个 QQ 机器人都由它承载（频道/群/单聊、去重与可插入回合管线、记忆卡、可插拔 MCP 工具）。v0.7.0 游乐场扩展到 13 个模块，并新增 Go QQ 只读工具 `qq_arcade`、被动发图工具 `qq_arcade_image` 与 DSH 独立演练入口。见 [lilith-bot/README.md](lilith-bot/README.md) 与 [lilith-bot/docs/ARCADE.md](lilith-bot/docs/ARCADE.md)。
+> - 根目录的 `dsh-qq`：DeepSeek Harness QQ 通道插件，已适配 **DSH 0.4.0-rc.2**（Node `^24.22.3 || >=26.13.1`）。DSH 侧的 QQ bot 当前均已停用（由 Go 服务承载），插件保留用于 DSH 原生托管场景，并提供只读 `qq_arcade` 插件调用 Go 二进制 `arcade-preview`。该插件默认使用 `~/lilith-bot/lilith-bot`，可用可信 `LILITH_BOT_BIN` 指定绝对路径；权限、图片附件与回退见 [lilith-bot/docs/DSH.md](lilith-bot/docs/DSH.md)。
 > - `dsh-lilith-console/`：DSH 侧边栏 **莉莉丝控制台**。给不想手改文件的人编辑 lilith-bot 的日常配置（保存后由 Go 校验、PM2 重启并验证 `/readyz`，失败自动回滚），并可按已选群配置角色卡定时刷新（时间/星期/时区可改、漏跑只补一次、可立即刷新）。见 [dsh-lilith-console/README.md](dsh-lilith-console/README.md)。
 > - 辅助脚本：`check`、颜文字校验、`doctor`、日志查看、Bangumi 导入、工作区初始化已迁移为 **Python 3.11+ 标准库**实现；DSH 插件入口 `index.js`/`src/**` 与强依赖 Node 的 `session-dump`、`validate-seed`、`dev/echo` 保留 JS（对照见 [scripts/README.md](scripts/README.md)）。后续的“去鱼味/二次元气息”调研见 [lilith-bot/docs/design/STYLE-RESEARCH.md](lilith-bot/docs/design/STYLE-RESEARCH.md)。
 > - 人设文件不在本仓库：`skills/lilith-persona/`、`skills/zhao-yuxuan/` 等只部署到服务器。
@@ -67,6 +67,7 @@ dsh-qq/
 │   │   └── rest.js           # #rest / #resume 休息开关
 │   ├── chat/                 # 会话运行时与工作区
 │   │   ├── runtime.js        # 多 bot 运行时、消息落盘、命令分发
+│   │   ├── arcade.js         # 只读 qq_arcade 工具：arcade-preview、权限与图片附件
 │   │   ├── history.js        # history.jsonl 读写与检索
 │   │   ├── workspace.js      # 每 bot / 每群工作区布局
 │   │   ├── workspace-tools.js# 工作区级工具开关

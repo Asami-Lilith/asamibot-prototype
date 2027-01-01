@@ -48,7 +48,7 @@
 | `ambient.dropOnLimit` | `false` | 超限时丢弃（旧行为）还是延后到窗口到期（默认，不丢） |
 | `ambient.channels` | `true` | 频道全量消息是否也用 ambient |
 | `rest.enabled` / `adminOpenIds` / `maxBacklog` | `true` / 空（任何人）/ 50 | `#rest`/`#resume`/`#休眠`/`#唤醒`；rest 期间只存不答并记 backlog |
-| `commands.enabled` / `auto` / `arcadeDisabled` | `true` / `true` / `[]` | 命令识别；`auto` 保留兼容。`arcadeDisabled` 按模块 ID（`dive`/`vault`/`reef`/`sky`/`party`/`lantern`）停用游乐场玩法，填 `all` 关闭整个游乐场，大小写不敏感；仅在 `commands.enabled=true`、非 `observe` 模式且非 ambient 消息时响应。详见 [ARCADE.md](ARCADE.md) |
+| `commands.enabled` / `auto` / `arcadeDisabled` | `true` / `true` / `[]` | 命令识别；`auto` 保留兼容。`arcadeDisabled` 按模块 ID（`dive`/`vault`/`reef`/`sky`/`party`/`lantern`/`gazette`/`meet`/`pantry`/`roam`/`street`/`stage`/`train`）停用游乐场玩法，填 `all` 关闭整个游乐场，大小写不敏感；仅在 `commands.enabled=true`、非 `observe` 模式且非 ambient 消息时响应，模型工具 `qq_arcade` / `qq_arcade_image` 共用这些限制。详见 [ARCADE.md](ARCADE.md) 与 [DSH.md](DSH.md) |
 | `markdown.enabled` | `true` | 模型最终文本若含明显 Markdown 语法则以 `msg_type=2` 发送；被拒自动纯文本同 seq 回退 |
 | `stickers.enabled` / minCount / maxCount / maxBytes / maxAgeDays | true / 2 / 200 / 200MiB / 90 | 群友图片升级为群表情包（同图 ≥2 次或 ≥2 人）；总量在 Prune 生效 |
 | `kaomoji.enabled` | `true` | 内嵌 9 组×12 个（FontVibe CC BY 4.0，见 `internal/media/data/THIRD_PARTY_NOTICES.md`） |
@@ -80,6 +80,15 @@
 - `lilith-bot memory-targets -config <path> [-bot <id>]`：列出所有已配置 bot（或指定 bot）的状态；`available=false` 表示无 `state.db`，不创建目录；`groups` 只含 `group`/`guild_channel`，按最近活跃排序，空为 `[]`。输出只有群 key/kind/title/messages/lastAt 与 bot id/name/enabled/available，不含 appId/secret/env/发送者 openid 列表。
 - DSH 侧边栏控制台（仓库根 `dsh-lilith-console/`）用这些 CLI 实现“常规配置保存 → PM2 重启并核对 `/readyz` → 失败回滚”和“按已选群定时整合”。其 schedule 状态不在 `config.json` 内，而在 `$DSH_HOME/lilith-console/state.json`；详见 `dsh-lilith-console/README.md`。请保持 `admin.enabled=true` 且 `admin.listen` 是 loopback（默认 `127.0.0.1:15420`），否则控制台无法确认配置是否生效并会拒绝保存。
 
+## 游乐场只读工具与 DSH 演练（0.7.0+）
+
+- Go QQ 实际模型的 `qq_arcade` 只读查询菜单、帮助、街报、当前定向会话局面、菜谱与 `#末班车 试跑 [123]`。写入指令会被拒绝，`#末班车 试跑` 使用今日同图在内存模拟，不读取或改动实局。
+- `qq_arcade_image` 只接受 `#街景`、`#鱼缸`、`#星图 [参数]`、`#像素岛 [参数]`，仅在玩家明确要看程序图时由模型调用，PNG 走当前 QQ 会话的被动发送，不修改游戏进度，也不降级为主动消息。
+- 两个工具均只作用于当前 bot 与当前会话，受 `tools.json`、`commands.enabled`、`mode` 和 `commands.arcadeDisabled` 控制；`observe` 模式、关闭命令或 ambient 插话不可调用。`enabled` 白名单、`disabled` 黑名单按普通内置工具规则匹配。
+- DSH 的 `qq_arcade` 插件只运行本地二进制固定子命令 `arcade-preview`，默认路径 `~/lilith-bot/lilith-bot`，可用可信环境变量 `LILITH_BOT_BIN` 指向绝对可执行路径。相对路径被忽略，缺失或不可执行时工具不注册。
+- `arcade-preview` 读取工作目录下的 `config.json`，仅采用 `commands.enabled` 与 `commands.arcadeDisabled`，以空存档执行只读白名单，输出单行 JSON 文本与可选 PNG。DSH 插件使用最小环境、无 shell，超时 5 秒、并发 2、stdout 上限 1.5 MiB。
+- DSH 侧图片交给附件服务原生展示，附件不可用时退化为尺寸与字节数说明。完整权限边界、适用会话、自然语言示例与回退方式见 [DSH.md](DSH.md)。
+
 ## 每 bot 的 `tools.json`
 
 位置 `<dataDir>/bots/<id>/tools.json`，热加载（间隔 `tools.hotReloadMs`）：
@@ -92,7 +101,7 @@
 - `enabled` 为空/缺省时：内置工具默认开，**外部 `mcp.*` 工具默认关**（需要在 `enabled` 中显式列出，例如 `"mcp.example-clock.*"` 或 `"*"`）。
 - `bots[].tools` 可作为 config 级允许名单（在 `tools.json` 无 `enabled` 时生效）。
 - 工具永远只作用于当前 bot + 当前会话；模型不能通过参数指定其它 bot/群/用户。
-- 能力按 bot 门控：没有对应扩展的 bot 不会在工具列表中看到 `qq_send_voice`（无 TTS）、`qq_dragon_image`（非 `dragon.botId`）、`qq_sticker`（无贴纸/归档）。
+- 能力按 bot 与配置门控：没有对应扩展的 bot 不会在工具列表中看到 `qq_send_voice`（无 TTS）、`qq_dragon_image`（非 `dragon.botId`）、`qq_sticker`（无贴纸/归档）；`qq_arcade` 与 `qq_arcade_image` 在命令关闭或 `observe` 模式下隐藏。
 
 ## 运行时数据布局
 

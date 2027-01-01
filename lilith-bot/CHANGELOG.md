@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## 0.7.0 — 2027-01-01（长街与末班车）
+
+### 游乐场扩展
+- 新增生活与协作模块：`#街报`（gazette）、`#凑局`（meet）、`#冰箱`（pantry，24 道菜谱与 1–240 分钟时限，只读且不存输入）。
+- 新增连载与创作模块：`#猫旅`/`#旅册`（roam）、`#造街`/`#街景`（street，每群 20 间铺位与全景 PNG）、`#剧场`/`#片单`（stage，四幕接力、6 部片单与匿名演职员）。
+- 新增 `#末班车`（train），7 站选路与异能票构筑、每日同图、票夹与图鉴勋章；`#末班车 试跑 [123]` 正式开放玩家与模型双入口，在内存按今日同图模拟 1–10 步，不读取或改动实局。设计记录见 [docs/design/LAST-TRAIN.md](docs/design/LAST-TRAIN.md)。
+- `#星图`/`#像素岛` 新增 `随机`、8 位 `@` 世界码、`夜雨`/`金昏`/`雪夜` 固定风格与 `配方1`–`配方6`；随机结果可跨群复现，同世界可在星图与像素岛之间切换。
+- `#游乐场` 菜单按生活、连载、创作、游戏分类，`#游戏帮助 模块名` 继续提供单模块速查。
+
+### 只读工具与 DSH 演练
+- Go QQ 实际模型新增 `qq_arcade` 与 `qq_arcade_image`。前者只读查询菜单、帮助、街报、当前定向会话局面、菜谱与末班车试跑，写操作返回只读拒绝；后者只接受 `#街景`、`#鱼缸`、`#星图`、`#像素岛`，通过当前 QQ 会话被动发送 PNG，不改游戏进度，也不走主动消息降级。
+- 两个工具受 `tools.json`、`commands.enabled`、`mode`、`commands.arcadeDisabled` 约束，只作用于当前 bot 与当前会话，ambient 插话不可调用。
+- 新增 Go CLI `arcade-preview`，接受 stdin 单个 `{"query":"#..."}` JSON，输出单行 JSON 文本与可选 base64 PNG；无存档执行只读白名单。
+- DSH 插件新增只读 `qq_arcade`，默认调用 `~/lilith-bot/lilith-bot arcade-preview`，可用可信 `LILITH_BOT_BIN` 指定绝对可执行路径。插件用无 shell、最小环境、5 秒超时、并发 2 的方式运行，PNG 经 DSH 附件服务原生展示；附件不可用时返回尺寸与字节数说明并提示使用正式机器人。
+
+### 配置、边界与文档
+- `commands.arcadeDisabled` 支持 `dive`、`vault`、`reef`、`sky`、`party`、`lantern`、`gazette`、`meet`、`pantry`、`roam`、`street`、`stage`、`train` 与 `all`；停用入口后保留存档。
+- 新增街报、凑局、冰箱、猫旅、造街、剧场、末班车及星图变体的状态校验、隔离、输入上限、图片渲染门控与回执测试；各模块状态限制 96 KiB，回复上限 2048 字节，图片上限 1 MiB。
+- 更新 `README.md`、`docs/ARCADE.md`、`docs/CONFIG.md`、`docs/DSH.md` 与仓库根 `README.md`；二进制版本号更新为 `0.7.0`。
+- 验证：`go vet ./...`、`go test ./... -count=1` 通过；DSH `qq_arcade` 11 项测试通过，含真实 Go 二进制 `arcade-preview` 冒烟。
+
 ## 0.6.0 — 2027-01-01（游乐场）
 
 ### 游玩入口

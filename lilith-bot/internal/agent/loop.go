@@ -180,6 +180,22 @@ func (r *Runner) Run(parent context.Context, t *Turn) (Result, error) {
 			turnKey = t.Conv.Key() + "|turn:" + start.UTC().Format("20060102T150405")
 		}
 	}
+	arcade := &tools.ArcadeBinding{Ambient: t.Ambient, TurnKey: turnKey}
+	for i := len(t.Current) - 1; i >= 0; i-- {
+		m := t.Current[i]
+		if m == nil || m.Ambient {
+			continue
+		}
+		if !t.Ambient {
+			arcade.Trigger = m
+			arcade.MsgID = m.MessageID
+			arcade.TriggerKey = m.DedupKey
+		}
+		break
+	}
+	if len(t.Current) > 0 && arcade.Trigger == nil {
+		arcade.Ambient = true
+	}
 
 	// Prior history.
 	hist, err := r.Store.RecentHistory(ctx, t.Conv.Key(), r.History.MaxMessages)
@@ -349,7 +365,7 @@ func (r *Runner) Run(parent context.Context, t *Turn) (Result, error) {
 				args = json.RawMessage(`{}`)
 			}
 			env := &tools.Env{BotID: t.BotID, Conv: t.Conv, Trigger: currentPtr, TurnKey: turnKey, TriggerKey: triggerKey,
-				MsgID: msgID, Sender: r.Sender, Store: r.Store, Memory: r.Memory}
+				MsgID: msgID, Arcade: arcade, Sender: r.Sender, Store: r.Store, Memory: r.Memory}
 			t0 := time.Now()
 			out, err := r.Toolbox.Execute(ctx, t.BotID, env, tc.Function.Name, args)
 			toolName := tc.Function.Name

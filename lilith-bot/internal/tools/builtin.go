@@ -42,6 +42,18 @@ func (r *Registry) registerBuiltins() {
 		exec:   toolSendMessage,
 	})
 	r.register(&funcTool{
+		name:   "qq_arcade",
+		desc:   "只读查询 QQ 游乐场的规则、街报、当前局面、#末班车 试跑 和菜谱，为玩家做向导。query 必须是 # 开头的中文玩家指令；游戏写操作会被拒绝，本工具不会代玩家执行任何操作。",
+		params: schema(`{"type":"object","properties":{"query":{"type":"string","description":"# 开头的中文只读查询，例如 #游戏帮助 末班车、#街报、#末班车 状态、#末班车 试跑 123、#冰箱 番茄 鸡蛋"}},"required":["query"]}`),
+		exec:   toolArcade,
+	})
+	r.register(&funcTool{
+		name:   "qq_arcade_image",
+		desc:   "仅当玩家明确要求查看程序图时，把 #街景、#鱼缸、#星图 [随机/短语]、#像素岛 [随机/短语/@8位世界码] 生成的 PNG 被动发到当前会话；也支持夜雨、金昏、雪夜、配方1等生图词。成功后返回图说明与分享码供转告玩家。不会改动游戏数据，发送失败时直接报错。",
+		params: schema(`{"type":"object","properties":{"query":{"type":"string","description":"只允许 #街景、#鱼缸、#星图 [短语] 或 #像素岛 [短语]"},"final":{"type":"boolean","description":"是否作为最终答复并结束回合；需要转告分享码时用 false"}},"required":["query"]}`),
+		exec:   toolArcadeImage,
+	})
+	r.register(&funcTool{
 		name:   "qq_list_chats",
 		desc:   "列出本机器人最近参与过的会话（群、频道、单聊/私信）。",
 		params: schema(`{"type":"object","properties":{}}`),

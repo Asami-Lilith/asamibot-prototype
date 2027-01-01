@@ -32,7 +32,7 @@ import (
 	"lilith-bot/internal/tools"
 )
 
-const Version = "0.6.0"
+const Version = "0.7.0"
 
 type botRuntime struct {
 	cfg          config.BotConfig

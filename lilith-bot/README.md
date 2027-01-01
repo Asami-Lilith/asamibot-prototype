@@ -15,9 +15,10 @@ QQ 机器人「莉莉丝」的 Go 重构版：一个低内存、可交叉编译�
 - 工具：`qq_send_message` / `qq_send_image` / `qq_send_voice` / `qq_send_card` / `qq_sticker` /
   `qq_kaomoji` / `qq_find_images` / `qq_search_history` / `qq_list_chats` / `view_image` /
   `web_search` / `web_fetch` / `qq_bangumi_search` / `qq_bangumi_random` / `qq_bangumi_subject` / `qq_bangumi_character` /
-  `qq_dragon_image` / `memory_*`；外部 MCP 插件（`plugins/<name>/plugin.json`）即插即用；
+  `qq_dragon_image` / `qq_arcade` / `qq_arcade_image` / `memory_*`；外部 MCP 插件（`plugins/<name>/plugin.json`）即插即用；
   每 bot 的 `tools.json` 热加载开关。
-- 游乐场内置群游戏：`#游乐场` 看菜单、`#游戏帮助` 看全部玩法，`#游戏帮助 模块名` 看细节；含 `#深潜`、`#破译`、`#钓鱼`/`#鱼缸`/`#鱼谱`、`#星图`/`#像素岛`、`#擂台`/`#碰运气`、`#灯阵`，存档按会话共享。玩法与开关见 [docs/ARCADE.md](docs/ARCADE.md)。
+- 游乐场 0.7.0：`#游乐场` 分类看菜单，`#游戏帮助 模块名` 看可复制示例。生活与协作含 `#街报`、`#凑局`、`#冰箱`，连载创作含 `#猫旅`/`#旅册`、`#造街`/`#街景`、`#剧场`/`#片单`，游戏含 `#末班车`、`#深潜`、`#破译`、`#钓鱼`/`#鱼缸`/`#鱼谱`、`#星图`/`#像素岛`、`#擂台`/`#碰运气`、`#灯阵`。`#星图`/`#像素岛` 支持随机、8 位世界码、风格与配方；`#末班车 试跑 [123]` 玩家与模型共用只读演练入口。
+- 模型与 DSH 游乐场入口：Go QQ 实际模型使用 `qq_arcade` 只读查询当前定向会话与试跑，使用 `qq_arcade_image` 被动发送程序图。DSH `qq_arcade` 插件调用 `arcade-preview` 独立演练，默认二进制 `~/lilith-bot/lilith-bot`，可用可信 `LILITH_BOT_BIN` 覆盖。权限边界、图片附件与回退见 [docs/DSH.md](docs/DSH.md)，玩法与限制见 [docs/ARCADE.md](docs/ARCADE.md)。
 
 ## 快速开始
 
@@ -59,12 +60,13 @@ cp deploy/config.example.json config.json   # 改路径/凭据环境变量名
 ## 目录
 
 ```
-cmd/lilith-bot/          CLI: run | doctor | style-check | memory-mcp | memory-refresh | memory-targets | config validate | import-legacy | version
+cmd/lilith-bot/          CLI: run | doctor | style-check | arcade-preview | memory-mcp | memory-refresh | memory-targets | config validate | import-legacy | version
 internal/qq/             认证、REST（群/单聊/频道/私信/上传/素材）、WebSocket 状态机、入站规范化
 internal/outbound/       幂等出站、被动 seq、切分、markdown→text 回退、outbox、主动降级
 internal/agent/          persona+渠道手册、历史注入、LLM 工具循环、steer、最终去重、质检
 internal/llm/            OpenAI 兼容 SSE 客户端（聚合 content/reasoning_content/tool_calls）、重试
 internal/runtime/        SQLite inbox → 每会话 actor；批处理/ambient/rest/命令/插入
+internal/arcade/         游乐场引擎、13 个模块、只读预览与 PNG 渲染门控
 internal/store/          SQLite schema：dedup inbox history chats outbox passive backlog kv
 internal/memory/         记忆卡、自动抽取、定期整合（Refresh + refresh.md）、更新 flock、MCP stdio
 internal/tools/          工具体系：内置工具 + 每 bot 开关 + 外部 MCP 适配
@@ -92,6 +94,7 @@ deploy/                  PM2 配置、示例配置、发布脚本
 - 迁入旧数据：`lilith-bot import-legacy -config config.json -bot lili -legacy /home/<user>/dsh-qq/workspaces/lili`
   （先停 Go bot；拷贝图片/贴纸/tools.json，按旧 history.jsonl 重建 SQLite 与镜像，可重复执行不重复导入）。
 - 上线步骤与回滚见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
+- **游乐场与只读工具**：Go 运行时的 `qq_arcade` / `qq_arcade_image` 服务当前 QQ 定向会话，受 `tools.json`、`commands.enabled`、`mode` 与 `commands.arcadeDisabled` 控制；`#末班车 试跑 [123]` 不写实局。DSH 的 `qq_arcade` 是无存档预演，默认调用 `~/lilith-bot/lilith-bot arcade-preview`，可信 `LILITH_BOT_BIN` 可替换绝对路径。图片在 DSH 附件服务可用时原生展示，不可用时退化为文字说明。详见 [docs/ARCADE.md](docs/ARCADE.md) 与 [docs/DSH.md](docs/DSH.md)。
 - **当前部署状态**：LILI 与 GM 都已由本 Go 服务承载；DSH 已升级到 0.4.0-rc.2（Node 24.24.0），仓库根目录的 dsh-qq 插件已适配并保留，但 DSH 的 QQ 配置里两个 bot 均已禁用（避免双网关）。
 - **DSH 插件**：本仓库根目录仍包含适配 DSH 0.4 的 dsh-qq（`engines.dsh: ^0.4.0-rc.2`，历史 seed 用 `sessionData.create` + `agents.createFromData`）；升级依据见 docs/design/DSH-UPGRADE.md。
 - **DSH 侧边栏控制台**：根目录的 `dsh-lilith-console/`（独立 bundle）提供“莉莉丝控制台”，供不手改文件的人编辑 lilith-bot 日常配置并同步到运行中的 PM2 服务，同时按已选群配置角色卡定时刷新。DSH Host 调用本服务的 `config validate` / `memory-targets` / `memory-refresh`，保存配置时按“候选校验 → 原子替换 → PM2 重启 → `/readyz` 核对 → 失败回滚重启”执行。安装/字段范围/环境变量见 [dsh-lilith-console/README.md](../dsh-lilith-console/README.md)；先例与后续改进见 [docs/design/CARD-SCHEDULING.md](docs/design/CARD-SCHEDULING.md)。
@@ -116,5 +119,4 @@ rest-resume/记忆注入/steer 插入/收件箱 drain）、store（重启持久�
 异步丢弃计数）、config（默认/env 覆盖/校验/per-bot TTS 非法类型与嵌套指针深拷贝）、external
 （MCP 分页工具/超时重启/热加载/环境最小化/24 用例）、app（装配/管理端点/单实例锁/rewrite 仅 medium+）、
 legacy（旧工作区幂等导入）、console（`config validate`、`memory-refresh` 的整合提示词/绕过 autoUpdate/锁、
-`memory-targets` 的 kind 过滤与不创建 DB、逐群刷新/跳过/失败）。当前共 **192 个 Go Test 函数**（`go test -race ./...` 全通过）；根目录 Node 插件
-157 项（156 pass/1 skip）与 16 项 Python CLI 测试另行覆盖。
+`memory-targets` 的 kind 过滤与不创建 DB、逐群刷新/跳过/失败）、arcade（13 个模块、只读拒绝写操作、试跑不落盘、图片重放与回执去重）、tools（`qq_arcade` / `qq_arcade_image` 门控、严格参数、被动发图）、cmd（`arcade-preview` 严格 JSON、配置开关、PNG 校验）。本次发布验证时共 **353 个 Go Test 函数**；根目录 Node 插件另有 `qq_arcade` 单元测试，覆盖路径解析、权限、并发、附件与回退。

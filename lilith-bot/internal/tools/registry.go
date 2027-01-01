@@ -152,6 +152,10 @@ func (r *Registry) enabled(botID, name string, builtin bool) bool {
 			if ext.Stickers == nil && (ext.Aigengtu == nil || !ext.Aigengtu.Available()) {
 				return false
 			}
+		case "qq_arcade", "qq_arcade_image":
+			if !r.services.Config.Commands.Enabled || strings.EqualFold(strings.TrimSpace(r.services.Config.Mode), "observe") {
+				return false
+			}
 		}
 	}
 	botPatterns := r.botPatterns(botID)
