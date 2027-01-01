@@ -22,6 +22,7 @@ const (
 	arcadeNoImageNote   = "（只读查询只返回文字，未发送程序图；需要把图发到当前会话，请调用 qq_arcade_image。）"
 	arcadeImageSentNote = "程序图已发送到当前会话；仅出图，不会代玩家操作或修改游戏进度。"
 	arcadeHarborDenied  = "雾港只读查询仅支持无参数、档案、教学、地图、身份卡、回顾、帮助，以及别名 #身份卡、#雾港地图、#继续。\n下一步：写入指令由玩家在正式会话亲自发送，模型不代操作。"
+	arcadeNightDenied   = "雾港夜班只读查询仅支持 #跑团 无参、#团况、#跑团 状态、#跑团 教学、#跑团 帮助、#跑团 战报。\n下一步：开团 灯师|潜客|信使、加入 灯师|潜客|信使、出发、1/2、助阵、催场、离队、收团由玩家在正式会话亲自发送，模型不代操作。"
 )
 
 const (
@@ -36,6 +37,10 @@ const (
 	arcadeCoachHarbor      = "以雾港灯师口吻分步陪玩：先读这一幕和两条选项，保留1/2、消耗收益风险，只提示不代选。"
 	arcadeCoachHarborTeach = "以雾港灯师口吻按无参、教学、入港、启程、选1或2、扎营返航分步讲解，示例写真实指令。"
 	arcadeCoachHarborCard  = "以雾港信使口吻只述卡面与地图图例，不补未出现设定，不替玩家选择或行动。"
+	arcadeCoachNight       = "以雾港夜班GM口吻只读群内团况，按四幕局势带氛围并复盘已有信息，提示成员亲自发令，禁止代操作、编造结算或替玩家选1/2。"
+	arcadeCoachNightTeach  = "以雾港夜班GM口吻识别新手想玩时教真实指令：#跑团 开团 灯师|潜客|信使、#跑团 加入 灯师|潜客|信使、#跑团 出发、#跑团 1或2、#跑团 助阵、#跑团 催场、#跑团 离队、#跑团 收团、#跑团 战报、#团况；写指令由群成员亲自发送。"
+	arcadeCoachNightHelp   = "以雾港夜班GM口吻说明 #团况 读当前团况，#跑团 教学 学真实指令，#跑团 战报 只读复盘，所有写操作由玩家亲自发送。"
+	arcadeCoachNightReport = "以雾港夜班GM口吻只读复盘战报，按已有四幕、分工与风险讲述经过，不修改结算，不虚构未出现的信息。"
 )
 
 func decodeArcadeArgs(raw json.RawMessage, dst any) error {
@@ -172,6 +177,11 @@ func arcadeHarborQuery(query string) bool {
 	return arcadeHarborCommand(command)
 }
 
+func arcadeNightQuery(query string) bool {
+	command, _ := arcadeQueryParts(query)
+	return command == "跑团" || command == "团况"
+}
+
 func arcadeHarborReadOnly(query string) bool {
 	command, args := arcadeQueryParts(query)
 	if !arcadeHarborCommand(command) {
@@ -183,6 +193,20 @@ func arcadeHarborReadOnly(query string) bool {
 	case "雾港":
 		switch args {
 		case "", "档案", "教学", "地图", "身份卡", "回顾", "帮助":
+			return true
+		}
+	}
+	return false
+}
+
+func arcadeNightReadOnly(query string) bool {
+	command, args := arcadeQueryParts(query)
+	switch command {
+	case "团况":
+		return args == ""
+	case "跑团":
+		switch args {
+		case "", "状态", "教学", "帮助", "战报":
 			return true
 		}
 	}
@@ -318,6 +342,25 @@ func arcadeCoachNote(query string, res arcade.Result) string {
 		if len(fields) == 1 {
 			guide = arcadeCoachHarbor
 		}
+	case "跑团":
+		if len(fields) == 1 {
+			guide = arcadeCoachNightHelp
+		} else if len(fields) == 2 {
+			switch fields[1] {
+			case "状态":
+				guide = arcadeCoachNight
+			case "教学":
+				guide = arcadeCoachNightTeach
+			case "帮助":
+				guide = arcadeCoachNightHelp
+			case "战报":
+				guide = arcadeCoachNightReport
+			}
+		}
+	case "团况":
+		if len(fields) == 1 {
+			guide = arcadeCoachNight
+		}
 	}
 	if guide == "" {
 		return ""
@@ -342,6 +385,9 @@ func toolArcade(ctx context.Context, env *Env, raw json.RawMessage) (Result, err
 	}
 	if arcadeHarborQuery(query) && !arcadeHarborReadOnly(query) {
 		return Result{Text: arcadeHarborDenied + "\n" + arcadeReadOnlyNote}, nil
+	}
+	if arcadeNightQuery(query) && !arcadeNightReadOnly(query) {
+		return Result{Text: arcadeNightDenied + "\n" + arcadeReadOnlyNote}, nil
 	}
 	res, err := callArcadePreview(ctx, env, target, query)
 	if err != nil {

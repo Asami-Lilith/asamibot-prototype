@@ -80,7 +80,7 @@ func TestAcceptancePlayerJourney(t *testing.T) {
 	for _, command := range []string{
 		"#街报", "#凑局", "#冰箱", "#猫旅", "#旅册", "#造街", "#街景",
 		"#剧场", "#片单", "#末班车", "#深潜", "#破译", "#钓鱼",
-		"#星图", "#擂台", "#灯阵", "#雾港",
+		"#星图", "#擂台", "#灯阵", "#雾港", "#跑团", "#团况",
 	} {
 		if !strings.Contains(menu.Text, command) {
 			t.Fatalf("menu missing %q: %q", command, menu.Text)
@@ -91,7 +91,7 @@ func TestAcceptancePlayerJourney(t *testing.T) {
 		"#街报", "#凑局 发起 桌游", "#冰箱 番茄 鸡蛋", "#猫旅 出发",
 		"#造街 书店", "#剧场 开拍", "#末班车 发车", "#深潜 开始",
 		"#破译 0123", "#钓鱼 浅滩", "#星图", "#擂台 发起", "#灯阵 11",
-		"#雾港 入港 灯师",
+		"#雾港 入港 灯师", "#跑团 开团 灯师",
 	}
 	if len(examples) != len(want) {
 		t.Fatalf("menu examples = %v, want %v", examples, want)

@@ -90,6 +90,17 @@ func (h *rtHarness) qqMessageRequests() []map[string]any {
 	return out
 }
 
+func qqText(body map[string]any) string {
+	if text, _ := body["content"].(string); text != "" {
+		return text
+	}
+	if md, ok := body["markdown"].(map[string]any); ok {
+		text, _ := md["content"].(string)
+		return text
+	}
+	return ""
+}
+
 func (h *rtHarness) setQQHook(fn func(path string, body map[string]any) (status int, response string, handled bool)) {
 	h.mu.Lock()
 	h.qqHook = fn
@@ -586,14 +597,14 @@ func TestArcadeMenuDedupAndPassiveFields(t *testing.T) {
 	if len(reqs) != 1 {
 		t.Fatalf("menu replies: %+v", reqs)
 	}
-	content, _ := reqs[0]["content"].(string)
-	if !strings.Contains(content, "【游乐场】") || !strings.Contains(content, "灯阵") || !strings.Contains(content, "下一步") {
+	content := qqText(reqs[0])
+	if !strings.HasPrefix(content, "**游乐场**\n") || !strings.Contains(content, "灯阵") || !strings.Contains(content, "下一步") {
 		t.Fatalf("menu content: %q", content)
 	}
 	if strings.Contains(content, "SECRET-MENU-USER") {
 		t.Fatalf("menu leaked raw user id: %q", content)
 	}
-	if reqs[0]["msg_id"] != "arc-menu" || reqs[0]["msg_seq"].(float64) != 1 || reqs[0]["msg_type"].(float64) != 0 {
+	if reqs[0]["msg_id"] != "arc-menu" || reqs[0]["msg_seq"].(float64) != 1 || reqs[0]["msg_type"].(float64) != 2 {
 		t.Fatalf("menu passive routing: %+v", reqs[0])
 	}
 	if n := len(h.llmRequests()); n != 0 {
@@ -615,8 +626,8 @@ func TestArcadeMenuDedupAndPassiveFields(t *testing.T) {
 	}
 	waitFor(t, 3*time.Second, "arcade help reply", func() bool { return len(h.qqMessageRequests()) >= 2 })
 	reqs = h.qqMessageRequests()
-	help, _ := reqs[1]["content"].(string)
-	if !strings.Contains(help, "【游戏帮助】") || !strings.Contains(help, "下一步") {
+	help := qqText(reqs[1])
+	if !strings.HasPrefix(help, "**游戏帮助**\n") || !strings.Contains(help, "下一步") {
 		t.Fatalf("help content: %q", help)
 	}
 	if reqs[1]["msg_id"] != "arc-help-g2" || reqs[1]["msg_seq"].(float64) != 1 {
@@ -700,8 +711,8 @@ func TestArcadeSlashAfterAtMentionAndUnknownSlashFallsThrough(t *testing.T) {
 		return len(h.qqMessageRequests()) >= 1
 	})
 	reqs := h.qqMessageRequests()
-	content, _ := reqs[0]["content"].(string)
-	if !strings.Contains(content, "【游乐场】") || !strings.Contains(content, "下一步") {
+	content := qqText(reqs[0])
+	if !strings.HasPrefix(content, "**游乐场**\n") || !strings.Contains(content, "下一步") {
 		t.Fatalf("slash menu content: %q", content)
 	}
 	if n := len(h.llmRequests()); n != 0 {
@@ -763,9 +774,9 @@ func TestArcadeImageSuccessUsesPassiveSequenceAndFinal(t *testing.T) {
 	if mediaInfo["file_info"] != "FI" {
 		t.Fatalf("media file_info: %+v", media)
 	}
-	text, _ := caption["content"].(string)
+	text := qqText(caption)
 	if caption["msg_id"] != "arc-img-ok" || caption["msg_seq"].(float64) != 2 ||
-		caption["msg_type"].(float64) != 0 || !strings.Contains(text, "下一步") {
+		caption["msg_type"].(float64) != 2 || !strings.Contains(text, "下一步") {
 		t.Fatalf("caption payload: %+v", caption)
 	}
 	if strings.Contains(text, "SECRET-IMG-USER") {
@@ -815,11 +826,11 @@ func TestArcadeImageFailureFallsBackToSinglePassiveText(t *testing.T) {
 	if len(reqs) != 1 {
 		t.Fatalf("fallback should send exactly one message: %+v", reqs)
 	}
-	text, _ := reqs[0]["content"].(string)
+	text := qqText(reqs[0])
 	if text == "" || !strings.Contains(text, "下一步") || strings.Contains(text, "SECRET-FAIL-USER") {
 		t.Fatalf("fallback text: %q", text)
 	}
-	if reqs[0]["msg_id"] != "arc-img-fail" || reqs[0]["msg_seq"].(float64) != 1 || reqs[0]["msg_type"].(float64) != 0 {
+	if reqs[0]["msg_id"] != "arc-img-fail" || reqs[0]["msg_seq"].(float64) != 1 || reqs[0]["msg_type"].(float64) != 2 {
 		t.Fatalf("fallback routing: %+v", reqs[0])
 	}
 	if uploads.Load() != 1 {
@@ -867,7 +878,7 @@ func TestArcadeSwitchesAndDisabledModules(t *testing.T) {
 	waitFor(t, 3*time.Second, "disabled lantern reply", func() bool {
 		return len(part.qqMessageRequests()) >= 1
 	})
-	disabledText, _ := part.qqMessageRequests()[0]["content"].(string)
+	disabledText := qqText(part.qqMessageRequests()[0])
 	if !strings.Contains(disabledText, "暂未开放") || !strings.Contains(disabledText, "下一步") {
 		t.Fatalf("disabled lantern text: %q", disabledText)
 	}
@@ -877,7 +888,7 @@ func TestArcadeSwitchesAndDisabledModules(t *testing.T) {
 	waitFor(t, 3*time.Second, "filtered menu reply", func() bool {
 		return len(part.qqMessageRequests()) >= 2
 	})
-	menu, _ := part.qqMessageRequests()[1]["content"].(string)
+	menu := qqText(part.qqMessageRequests()[1])
 	if !strings.Contains(menu, "破译") || strings.Contains(menu, "灯阵") {
 		t.Fatalf("menu ignored disabled lantern: %q", menu)
 	}
@@ -895,8 +906,8 @@ func TestArcadeSwitchesAndDisabledModules(t *testing.T) {
 		return len(all.qqMessageRequests()) >= 2
 	})
 	reqs := all.qqMessageRequests()
-	first, _ := reqs[0]["content"].(string)
-	second, _ := reqs[1]["content"].(string)
+	first := qqText(reqs[0])
+	second := qqText(reqs[1])
 	if !strings.Contains(first, "暂停开放") || !strings.Contains(second, "暂未开放") {
 		t.Fatalf("all-disabled replies: %q | %q", first, second)
 	}
@@ -916,8 +927,8 @@ func TestArcadeChatStateIsolation(t *testing.T) {
 	_ = h.sendGroup(groupEvent{ID: "iso-g2-status", Content: "#灯阵", User: user, Group: "g-iso-b"})
 	waitFor(t, 3*time.Second, "other group lantern status", func() bool { return len(h.qqMessageRequests()) >= 3 })
 	reqs := h.qqMessageRequests()
-	progress, _ := reqs[1]["content"].(string)
-	other, _ := reqs[2]["content"].(string)
+	progress := qqText(reqs[1])
+	other := qqText(reqs[2])
 	if !strings.Contains(progress, "1 步") || strings.Contains(progress, "0 步") {
 		t.Fatalf("same chat did not retain progress: %q", progress)
 	}
@@ -925,7 +936,7 @@ func TestArcadeChatStateIsolation(t *testing.T) {
 		t.Fatalf("other chat inherited shared state: %q", other)
 	}
 	for _, req := range reqs {
-		if content, _ := req["content"].(string); strings.Contains(content, user) {
+		if content := qqText(req); strings.Contains(content, user) {
 			t.Fatalf("reply leaked raw user id: %q", content)
 		}
 	}
@@ -1022,7 +1033,7 @@ func TestArcadeCommandInsertedDuringTurnIsNotSteered(t *testing.T) {
 	if got, _ := reqs[0]["content"].(string); got != "普通回复。" {
 		t.Fatalf("normal reply: %+v", reqs[0])
 	}
-	if menu, _ := reqs[1]["content"].(string); !strings.Contains(menu, "【游乐场】") {
+	if menu := qqText(reqs[1]); !strings.HasPrefix(menu, "**游乐场**\n") {
 		t.Fatalf("deferred arcade reply: %+v", reqs[1])
 	}
 	if n := len(h.llmRequests()); n != 1 {

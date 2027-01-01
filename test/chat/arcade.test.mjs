@@ -684,6 +684,57 @@ test('syncHarborSkills installs the bundled qq-harbor skill into the bot DSH ski
   assert.equal(readFileSync(installed, 'utf8'), 'custom local skill\n')
 })
 
+test('night harbor queries are read-only and reject writes before spawning', async t => {
+  const log = join(tempDir(t, 'qq-night-log-'), 'queries.log')
+  const { bin } = fakeBinary(t, `
+const fs = require('node:fs')
+let raw = ''
+process.stdin.setEncoding('utf8')
+process.stdin.on('data', chunk => { raw += chunk })
+process.stdin.on('end', () => {
+  const { query } = JSON.parse(raw)
+  fs.appendFileSync(${JSON.stringify(log)}, query + '\\n')
+  process.stdout.write(JSON.stringify({ text: '【演练】' + query }) + '\\n')
+})
+`)
+  const { tool, workspaceRoot } = registerFor(t, bin)
+  const exec = execFor(workspaceRoot)
+  assert.match(tool.description, /雾港夜班/)
+  assert.match(tool.description, /night/)
+  assert.match(tool.description, /不代玩家操作/)
+  assert.match(tool.parameters.properties.query.description, /#团况/)
+  assert.match(tool.parameters.properties.query.description, /#跑团 教学/)
+
+  const reads = ['#团况', '#跑团', '#跑团 状态', '#跑团 教学', '#跑团 帮助', '#跑团 战报']
+  for (const query of reads) {
+    const result = await tool.execute({ query }, exec)
+    assert.equal(result.text, `【演练】${query}`)
+    assert.equal('image' in result, false)
+  }
+  assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), reads)
+
+  const writes = [
+    '#跑团 开团', '#跑团 开团 灯师', '#跑团 开团 潜客', '#跑团 开团 信使',
+    '#跑团 加入 灯师', '#跑团 加入 潜客', '#跑团 加入 信使',
+    '#跑团 出发', '#跑团 1', '#跑团 2', '#跑团 助阵', '#跑团 催场',
+    '#跑团 离队', '#跑团 收团', '#团况 多余', '#团况 状态',
+    '#跑团 状态 多余', '#跑团 教学 多余', '#跑团 战报 多余',
+  ]
+  for (const query of writes) {
+    await assert.rejects(
+      () => tool.execute({ query }, exec),
+      /雾港夜班只读查询仅支持/,
+    )
+  }
+  assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), reads)
+
+  const repoRoot = fileURLToPath(new URL('../..', import.meta.url))
+  const skill = readFileSync(join(repoRoot, 'skills', 'qq-harbor', 'SKILL.md'), 'utf8')
+  for (const want of ['#团况', '#跑团 开团 灯师', '#跑团 加入 灯师', '#跑团 助阵', '#跑团 催场', '禁止模拟执行']) {
+    assert.match(skill, new RegExp(want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+  }
+})
+
 test('real Go binary smoke', {
   skip: process.env.LILITH_BOT_ARCADE_SMOKE !== '1',
 }, async t => {

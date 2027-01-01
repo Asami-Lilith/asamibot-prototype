@@ -231,6 +231,53 @@ func TestMarkdownFallbackToText(t *testing.T) {
 	}
 }
 
+func TestMarkdownFallbackUsesPlainLayoutWithoutDuplicate(t *testing.T) {
+	s, f, st, _ := newTestSender(t, func(c *config.Config) {
+		*c.Markdown.Enabled = true
+	})
+	f.hook = func(n int, r fakeReq) (int, string, bool) {
+		if r.Body["msg_type"].(float64) == 2 {
+			return 400, `{"err_code":40034011,"message":"invalid markdown"}`, true
+		}
+		return 0, "", false
+	}
+	ctx := context.Background()
+	conv := model.Conversation{BotID: "b", Kind: model.KindGroup, ID: "g-plain"}
+	_ = st.PassiveSeen(ctx, "m-plain", conv.Key(), time.Now().Add(time.Hour), 5)
+	payload := Payload{
+		TurnKey: "t-plain", TriggerKey: "k-plain", MsgID: "m-plain", Final: true, PassiveOnly: true,
+		Text: "# 标题\n**结果**", PlainText: "标题\n结果", ForceMarkdown: true,
+	}
+	sum, err := s.Send(ctx, conv, payload)
+	if err != nil || sum.Sent != 1 || sum.Duplicates != 0 {
+		t.Fatalf("send: %+v %v", sum, err)
+	}
+	reqs := f.requests()
+	if len(reqs) != 2 {
+		t.Fatalf("fallback requests: %d %+v", len(reqs), reqs)
+	}
+	if reqs[0].Body["msg_type"].(float64) != 2 || reqs[1].Body["msg_type"].(float64) != 0 {
+		t.Fatalf("fallback types: %+v", reqs)
+	}
+	md, _ := reqs[0].Body["markdown"].(map[string]any)
+	if md["content"] != payload.Text {
+		t.Fatalf("markdown body: %#v", reqs[0].Body)
+	}
+	if reqs[1].Body["content"] != payload.PlainText {
+		t.Fatalf("plain fallback body: %#v", reqs[1].Body)
+	}
+	if reqs[0].Body["msg_id"] != reqs[1].Body["msg_id"] || reqs[0].Body["msg_seq"] != reqs[1].Body["msg_seq"] {
+		t.Fatalf("fallback changed passive seq: %+v %+v", reqs[0].Body, reqs[1].Body)
+	}
+	dup, err := s.Send(ctx, conv, payload)
+	if err != nil || dup.Sent != 0 || dup.Duplicates != 1 {
+		t.Fatalf("replay: %+v %v", dup, err)
+	}
+	if len(f.requests()) != 2 {
+		t.Fatalf("replay sent duplicate messages: %+v", f.requests())
+	}
+}
+
 func TestRetryReusesSeqAndDuplicateIsIdempotent(t *testing.T) {
 	s, f, st, _ := newTestSender(t, nil)
 	ctx := context.Background()

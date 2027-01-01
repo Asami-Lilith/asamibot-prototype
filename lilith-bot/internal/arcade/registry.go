@@ -104,6 +104,12 @@ var arcadeModules = []arcadeModule{
 		Usage:   "#雾港 入港 灯师|信使|潜客；启程；1|2；扎营|返航|接力|修灯；档案|设置 夜蓝|琥珀|极简|详细、教学、地图、身份卡、回顾、帮助；别名 #继续 #身份卡 #雾港地图。",
 		Example: "#雾港 入港 灯师", RenderBound: true, Run: harbor,
 	},
+	{
+		ID: "night", Label: "雾港夜班", Category: "游戏", Commands: []string{"跑团", "团况"},
+		Summary: "2-6人四幕夜班协作",
+		Usage:   "#跑团 开团 灯师|潜客|信使|加入 灯师|潜客|信使|出发|1|2|助阵|催场|离队|收团|战报|教学|帮助|状态；#团况 只读查看当前局面。",
+		Example: "#跑团 开团 灯师", RenderBound: true, Run: night,
+	},
 }
 
 func init() {

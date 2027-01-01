@@ -59,6 +59,9 @@ type Payload struct {
 	PassiveOnly bool
 
 	Text string
+	// PlainText is the optional plain-text fallback used when Text is sent as
+	// Markdown and QQ explicitly rejects Markdown formatting.
+	PlainText string
 	// ForceMarkdown/ForceText override auto-detection when true.
 	ForceMarkdown bool
 	ForceText     bool
@@ -99,6 +102,7 @@ type Summary struct {
 
 type element struct {
 	text      string
+	plain     string
 	markdown  bool
 	card      *qq.Card
 	imageData []byte
@@ -164,12 +168,12 @@ func (s *Sender) Send(ctx context.Context, conv model.Conversation, p Payload) (
 			if len(p.ImageData) == 0 {
 				// No bytes: send as a markdown/text link through the text path.
 				if s.md.IsEnabled() && !p.ForceText {
-					return s.sendText(ctx, conv, p, turnKey, caption, fmt.Sprintf("![图片](%s)", p.ImageURL), true, finalFor, "image")
+					return s.sendText(ctx, conv, p, turnKey, caption, fmt.Sprintf("![图片](%s)", p.ImageURL), true, finalFor, "image", "")
 				}
-				return s.sendText(ctx, conv, p, turnKey, caption, p.ImageURL, false, finalFor, "image")
+				return s.sendText(ctx, conv, p, turnKey, caption, p.ImageURL, false, finalFor, "image", "")
 			}
 			if strings.TrimSpace(caption) != "" {
-				txtSum, err := s.sendText(ctx, conv, p, turnKey, caption, caption, s.chooseMarkdown(caption, p), func(bool) bool { return false }, "text")
+				txtSum, err := s.sendText(ctx, conv, p, turnKey, caption, caption, s.chooseMarkdown(caption, p), func(bool) bool { return false }, "text", "")
 				sum.Receipts = append(sum.Receipts, txtSum.Receipts...)
 				sum.Sent += txtSum.Sent
 				sum.Duplicates += txtSum.Duplicates
@@ -204,7 +208,7 @@ func (s *Sender) Send(ctx context.Context, conv model.Conversation, p Payload) (
 
 	// Plain text / markdown.
 	md := s.chooseMarkdown(p.Text, p)
-	return s.sendText(ctx, conv, p, turnKey, p.Text, p.Text, md, finalFor, p.HistoryKind)
+	return s.sendText(ctx, conv, p, turnKey, p.Text, p.Text, md, finalFor, p.HistoryKind, p.PlainText)
 }
 
 func countReceipt(sum *Summary, r Receipt) {
@@ -247,7 +251,7 @@ func ContainsMarkdown(text string) bool {
 	return false
 }
 
-func (s *Sender) sendText(ctx context.Context, conv model.Conversation, p Payload, turnKey, histText, body string, markdown bool, finalFor func(bool) bool, histKind string) (Summary, error) {
+func (s *Sender) sendText(ctx context.Context, conv model.Conversation, p Payload, turnKey, histText, body string, markdown bool, finalFor func(bool) bool, histKind, plainBody string) (Summary, error) {
 	var sum Summary
 	maxChars := s.cfg.TextChunkChars
 	if markdown {
@@ -283,6 +287,9 @@ func (s *Sender) sendText(ctx context.Context, conv model.Conversation, p Payloa
 	for i, chunk := range chunks {
 		isLast := i == len(chunks)-1
 		e := element{text: chunk, markdown: markdown, kind: "text", history: chunk, meta: map[string]any{"chunk": i + 1, "chunks": len(chunks), "markdown": markdown}}
+		if markdown && len(chunks) == 1 && plainBody != "" {
+			e.plain = plainBody
+		}
 		if markdown {
 			e.kind = "markdown"
 		}
@@ -624,6 +631,8 @@ func (s *Sender) buildMessage(ctx context.Context, conv model.Conversation, p Pa
 		if markdown {
 			m.Markdown = e.text
 			m.MsgType = 2
+		} else if e.plain != "" {
+			m.Text = e.plain
 		} else {
 			m.Text = e.text
 		}

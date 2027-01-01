@@ -322,6 +322,17 @@ func previewWhitelist(command string, fields []string) previewAccess {
 		if len(fields) == 0 {
 			return previewReadState
 		}
+	case "团况":
+		if len(fields) == 0 {
+			return previewReadState
+		}
+	case "跑团":
+		if len(fields) == 0 || (len(fields) == 1 && previewHasWord(word, "状态", "战报")) {
+			return previewReadState
+		}
+		if len(fields) == 1 && previewHasWord(word, "教学", "帮助") {
+			return previewStaticRule
+		}
 	case "片单":
 		if len(fields) == 0 {
 			return previewReadState
