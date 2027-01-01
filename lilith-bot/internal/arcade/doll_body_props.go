@@ -41,7 +41,7 @@ func dollBodyLantern(c *harborCanvas, bp dollBodyPal, hx, hy int) {
 	if top > 107 {
 		top = 103
 	}
-	ink := dollHeadInk
+	ink := dollBodyInk
 	warm, glow, bright := dollHeadColor(0xF2B84B), dollHeadColor(0xFFE7A3), dollHeadColor(0xFFF8DE)
 	// Hand loop and linked rings.
 	c.line(hx, hy, hx+1, hy+3, ink)
@@ -82,7 +82,7 @@ func dollBodyLantern(c *harborCanvas, bp dollBodyPal, hx, hy int) {
 }
 
 func dollBodyBouquet(c *harborCanvas, d dollSpec, bp dollBodyPal, hx, hy int) {
-	ink := dollHeadInk
+	ink := dollBodyInk
 	rose := dollHeadColor(0xDD6782)
 	pink := dollHeadColor(0xF5A4B4)
 	cream := dollHeadWhite
@@ -155,7 +155,7 @@ func dollBodyBouquet(c *harborCanvas, d dollSpec, bp dollBodyPal, hx, hy int) {
 }
 
 func dollBodyStaff(c *harborCanvas, bp dollBodyPal, skin dollHeadPal, hx, hy int) {
-	ink := dollHeadInk
+	ink := dollBodyInk
 	baseX := max(14, min(78, hx-5))
 	topX := min(88, max(74, hx+11))
 	topY := 43
@@ -205,7 +205,7 @@ func dollBodyStaff(c *harborCanvas, bp dollBodyPal, skin dollHeadPal, hx, hy int
 }
 
 func dollBodySword(c *harborCanvas, bp dollBodyPal, hx, hy int) {
-	ink := dollHeadInk
+	ink := dollBodyInk
 	endX := min(85, hx+19)
 	endY := max(57, hy-27)
 	if hy < 65 {
@@ -249,7 +249,7 @@ func dollBodySword(c *harborCanvas, bp dollBodyPal, hx, hy int) {
 }
 
 func dollBodyEnvelope(c *harborCanvas, bp dollBodyPal, hx, hy int) {
-	ink := dollHeadInk
+	ink := dollBodyInk
 	ex := max(17, min(82, hx-2))
 	ey := max(56, min(104, hy-6))
 	paper, paperHi, paperShade := dollHeadColor(0xF7EBDD), dollHeadColor(0xFFF9EC), dollHeadColor(0xC8B7B9)

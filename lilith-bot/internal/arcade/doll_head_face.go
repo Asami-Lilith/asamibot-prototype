@@ -2,8 +2,34 @@ package arcade
 
 import "image/color"
 
-var dollHeadSoftPink = color.RGBA{R: 0xE9, G: 0xA0, B: 0xA8, A: 0xFF}
-var dollHeadLens = color.RGBA{R: 0xF8, G: 0xEA, B: 0xE6, A: 0xFF}
+var (
+	dollHeadSoftPink = dollHeadColor(0xF2A6B8)
+	dollHeadLens     = dollHeadColor(0xFFF8F2)
+	dollHeadFaceLine = dollHeadColor(0x5E405C)
+	dollHeadLash     = dollHeadColor(0x452D49)
+	dollHeadCream    = dollHeadColor(0xFFF0DA)
+	dollHeadMilk     = dollHeadColor(0xFFF9EE)
+	dollHeadMint     = dollHeadColor(0xBCEBD9)
+	dollHeadGlass    = dollHeadColor(0xECFFF8)
+	dollHeadPupil    = dollHeadColor(0x34253F)
+	dollHeadSpark    = dollHeadColor(0xFFFFFF)
+)
+
+func dollHeadMix(a, b color.RGBA, t int) color.RGBA {
+	t = min(255, max(0, t))
+	inv := 255 - t
+	return color.RGBA{
+		R: uint8((int(a.R)*inv + int(b.R)*t) / 255),
+		G: uint8((int(a.G)*inv + int(b.G)*t) / 255),
+		B: uint8((int(a.B)*inv + int(b.B)*t) / 255),
+		A: 255,
+	}
+}
+
+func dollHeadAlpha(co color.RGBA, a uint8) color.RGBA {
+	co.A = a
+	return co
+}
 
 func dollHead(c *harborCanvas, d dollSpec, back bool) {
 	if c == nil {
@@ -24,64 +50,43 @@ func dollHead(c *harborCanvas, d dollSpec, back bool) {
 }
 
 func dollHeadFaceHalf(d dollSpec, y int) int {
-	w := 0
-	switch {
-	case y < 18:
-		w = 0
-	case y == 18:
-		w = 10
-	case y == 19:
-		w = 12
-	case y == 20:
-		w = 13
-	case y == 21:
-		w = 15
-	case y == 22:
-		w = 16
-	case y == 23 || y == 24:
-		w = 17
-	case y <= 41:
-		w = 18
-	case y <= 43:
-		w = 17
-	case y <= 45:
-		w = 16
-	case y <= 47:
-		w = 15
-	case y == 48:
-		w = 13
-	case y == 49:
-		w = 11
-	case y == 50:
-		w = 8
-	case y == 51:
-		w = 5
+	profiles := [5][]int{
+		{3, 6, 10, 14, 16, 18, 19, 19, 19, 19, 19, 19, 19, 19, 19, 19,
+			19, 19, 19, 19, 19, 19, 19, 19, 19, 19, 18, 17, 15, 13, 11, 9, 7, 5, 3},
+		{3, 6, 9, 11, 13, 15, 16, 17, 18, 18, 18, 18, 18, 19, 19, 19,
+			19, 19, 19, 18, 18, 18, 18, 18, 17, 17, 16, 16, 15, 14, 13, 11, 9, 7, 5, 3},
+		{4, 8, 11, 13, 14, 15, 16, 16, 17, 17, 17, 17, 17, 18, 18, 18,
+			18, 19, 19, 19, 19, 19, 18, 17, 16, 15, 14, 12, 11, 9, 7, 5, 4, 3, 3},
+		{5, 9, 12, 14, 16, 17, 18, 19, 19, 19, 19, 19, 19, 19, 19, 19,
+			19, 19, 19, 19, 19, 19, 19, 19, 19, 19, 19, 19, 18, 17, 15, 12, 8, 5},
+		{3, 6, 9, 11, 13, 15, 16, 17, 17, 17, 17, 17, 17, 17, 17, 17,
+			17, 17, 17, 17, 17, 17, 16, 16, 15, 14, 13, 12, 11, 10, 8, 6, 5, 4, 3},
 	}
-	g := dollHeadIndex(d.Gender, 3)
-	if g == 0 && y >= 44 {
-		w--
-	} else if g == 1 && y >= 44 {
-		w++
+	profile := profiles[dollHeadIndex(d.Shape, len(profiles))]
+	i := y - 17
+	if i < 0 || i >= len(profile) {
+		return 0
 	}
+	w := profile[i]
 	b := dollHeadIndex(d.Build, 3)
-	if b == 1 && y >= 43 {
+	if y >= 38 && y <= 40 && b == 1 {
 		w++
-	} else if b == 2 && y >= 43 {
+	} else if y >= 38 && y <= 40 && b == 2 {
 		w--
 	}
-	return min(18, max(3, w))
+	return min(19, max(3, w))
 }
 
 func dollHeadFace(c *harborCanvas, d dollSpec, sp dollHeadPal) []bool {
 	m := dollHeadMask(c)
-	for y := 18; y <= 51; y++ {
+	for y := 17; y <= 52; y++ {
 		hw := dollHeadFaceHalf(d, y)
 		if hw > 0 {
 			dollHeadAddRect(m, c.w, c.h, 48-hw, y, hw*2+1, 1)
 		}
 	}
-	inner := dollHeadShape(c, m, sp.base, dollHeadInk)
-	for y := 21; y <= 50; y++ {
+	inner := dollHeadShape(c, m, sp.base, dollHeadFaceLine)
+	for y := 20; y <= 51; y++ {
 		left, right := c.w, -1
 		for x := 27; x <= 69; x++ {
 			if inner[y*c.w+x] {
@@ -91,22 +96,27 @@ func dollHeadFace(c *harborCanvas, d dollSpec, sp dollHeadPal) []bool {
 		if right < 0 {
 			continue
 		}
-		if y <= 26 {
+		if y <= 35 {
 			c.set(left, y, sp.light)
 		}
-		if y >= 27 {
+		if y >= 26 {
 			c.set(right, y, sp.shadow)
-			if y >= 33 {
+			if y >= 32 && y <= 47 {
 				c.set(right-1, y, sp.shadow)
 			}
-			if y >= 46 {
-				c.set(right-1, y, sp.dark)
-				c.set(left+1, y, sp.shadow)
-			}
+		}
+		if y >= 46 {
+			c.set(right, y, sp.dark)
+			c.set(right-1, y, sp.shadow)
+			c.set(left, y, sp.light)
+		}
+		if y >= 49 {
+			c.set(left+1, y, sp.light)
 		}
 	}
-	c.set(47, 44, sp.shadow)
-	c.set(48, 44, sp.dark)
+	c.set(47, 44, sp.light)
+	c.set(48, 44, dollHeadAlpha(sp.shadow, 170))
+	c.set(48, 45, dollHeadAlpha(sp.shadow, 55))
 	return inner
 }
 
@@ -127,181 +137,282 @@ func dollHeadFeatures(c *harborCanvas, d dollSpec, hp, sp dollHeadPal, inner []b
 	}
 	dollHeadEye(c, 38, dollHeadEyes[leftEye], g, face, -1)
 	dollHeadBrows(c, g, hp, face)
-	dollHeadBlush(c, g, face)
+	dollHeadBlush(c, g, face, inner)
 	dollHeadMouth(c, g, face, sp)
 }
 
 func dollHeadEye(c *harborCanvas, cx int, ep dollHeadPal, gender, face, side int) {
-	for x := cx - 3; x <= cx+3; x++ {
-		c.set(x, 34, dollHeadLens)
-	}
-	for y := 35; y <= 40; y++ {
-		for x := cx - 4; x <= cx+4; x++ {
-			c.set(x, y, dollHeadLens)
+	irisDeep := dollHeadMix(ep.shadow, dollHeadPupil, 82)
+	irisTop := dollHeadMix(ep.shadow, ep.base, 48)
+	irisGlow := dollHeadMix(ep.base, ep.light, 155)
+	irisLow := dollHeadMix(ep.light, ep.base, 65)
+	irisCrescent := dollHeadMix(ep.light, dollHeadGlass, 170)
+	pupilEdge := dollHeadMix(dollHeadPupil, ep.shadow, 72)
+
+	sclera := map[int]int{34: 3, 35: 4, 36: 4, 37: 4, 38: 4, 39: 4, 40: 4, 41: 3}
+	for y, hw := range sclera {
+		for u := -hw; u <= hw; u++ {
+			c.set(cx+u*side, y, dollHeadLens)
 		}
 	}
-	for x := cx - 3; x <= cx+3; x++ {
-		c.set(x, 41, dollHeadLens)
-	}
-	for y := 34; y <= 42; y++ {
-		for x := cx - 3; x <= cx+3; x++ {
-			dx := x - cx
+	for y := 34; y <= 41; y++ {
+		hw := 3
+		if y == 34 {
+			hw = 1
+		} else if y == 35 || y == 41 {
+			hw = 2
+		}
+		for u := -hw; u <= hw; u++ {
+			au := u
+			if au < 0 {
+				au = -au
+			}
 			co := ep.base
 			switch {
-			case y == 42:
-				co = dollHeadInk
-			case dx == -3 || dx == 3:
-				co = ep.shadow
 			case y == 34:
-				co = ep.shadow
-			case y == 35 && dx >= -1 && dx <= 1:
-				co = ep.light
-			case y >= 36 && y <= 39 && dx >= -1 && dx <= 1:
-				co = ep.dark
+				co = irisDeep
+			case y == 35:
+				if au == 2 {
+					co = irisDeep
+				} else {
+					co = irisTop
+				}
+			case y == 36:
+				if au == 3 {
+					co = irisDeep
+				} else if au == 2 {
+					co = irisTop
+				} else {
+					co = ep.shadow
+				}
+			case y == 37:
+				if au == 3 {
+					co = ep.shadow
+				} else if au == 2 {
+					co = irisTop
+				} else if au == 1 {
+					co = ep.base
+				}
+			case y == 38:
+				if au == 3 {
+					co = irisTop
+				} else if au == 2 {
+					co = ep.base
+				}
+			case y == 39:
+				if au == 3 {
+					co = ep.base
+				} else if au == 2 {
+					co = irisGlow
+				}
 			case y == 40:
-				co = ep.light
-			case y == 41 && dx >= -2 && dx <= 2:
-				co = ep.light
+				if au == 3 {
+					co = irisGlow
+				} else {
+					co = irisLow
+				}
+			case y == 41:
+				if au == 2 {
+					co = irisLow
+				} else {
+					co = irisCrescent
+				}
 			}
-			c.set(x, y, co)
+			c.set(cx+u*side, y, co)
 		}
 	}
-	for _, p := range [][2]int{{cx - 2, 35}, {cx - 1, 35}, {cx - 2, 36}} {
-		c.set(p[0], p[1], dollHeadWhite)
+	c.set(cx, 37, dollHeadPupil)
+	for _, u := range []int{-1, 1} {
+		c.set(cx+u, 38, pupilEdge)
+		c.set(cx+u, 39, pupilEdge)
 	}
-	c.set(cx+2, 40, dollHeadWhite)
-	c.set(cx-1, 41, dollHeadWhite)
-	yLash := 32
+	c.set(cx, 38, dollHeadPupil)
+	c.set(cx, 39, dollHeadPupil)
+	c.set(cx, 40, dollHeadPupil)
+
+	for dy := 0; dy < 2; dy++ {
+		for dx := 0; dx < 2; dx++ {
+			c.set(cx-2+dx, 36+dy, dollHeadSpark)
+		}
+	}
+	c.set(cx+2, 40, dollHeadGlass)
+	for u := -1; u <= 1; u++ {
+		c.set(cx+u*side, 41, dollHeadGlass)
+	}
+
 	if face == 4 {
-		yLash = 33
-	}
-	for x := cx - 3; x <= cx+3; x++ {
-		c.set(x, yLash, dollHeadInk)
-	}
-	outer := cx + side*4
-	wing := cx + side*5
-	if gender != 1 {
-		for x := cx - 4; x <= cx+4; x++ {
-			c.set(x, 33, dollHeadInk)
+		for u := -3; u <= 3; u++ {
+			c.set(cx+u*side, 34, dollHeadLash)
 		}
-		c.set(outer, yLash, dollHeadInk)
-		if gender == 0 {
-			c.set(wing, 31, dollHeadInk)
-			c.set(wing, 32, dollHeadInk)
-		} else {
-			c.set(wing, 32, dollHeadInk)
+		for u := -3; u <= 3; u++ {
+			c.set(cx+u*side, 35, dollHeadLash)
 		}
 	} else {
-		for x := cx - 4; x <= cx+3; x++ {
-			c.set(x, 33, dollHeadInk)
+		for u := -2; u <= 2; u++ {
+			c.set(cx+u*side, 32, dollHeadLash)
 		}
-		c.set(outer, yLash, dollHeadInk)
+		for u := -3; u <= 3; u++ {
+			c.set(cx+u*side, 33, dollHeadLash)
+		}
 	}
-	if face == 4 {
-		c.set(wing, 34, dollHeadInk)
-		c.set(outer, 34, dollHeadInk)
+	c.set(cx+side*4, 33, dollHeadLash)
+	c.set(cx+side*5, 32, dollHeadLash)
+	if face != 3 {
+		if gender == 0 {
+			c.set(cx+side*5, 31, dollHeadLash)
+			c.set(cx+side*6, 31, dollHeadLash)
+		} else if gender == 2 {
+			c.set(cx+side*5, 31, dollHeadLash)
+		}
 	}
-	if face == 3 {
-		c.set(cx-side*3, 34, dollHeadInk)
-	}
-	for x := cx - 2; x <= cx+2; x++ {
-		c.set(x, 42, dollHeadInk)
+	for u := -2; u <= 2; u++ {
+		c.set(cx+u*side, 42, dollHeadMix(dollHeadFaceLine, ep.shadow, 72))
 	}
 }
 
 func dollHeadClosedEye(c *harborCanvas, cx, gender, side int) {
-	for x := cx - 2; x <= cx+2; x++ {
-		c.set(x, 35, dollHeadInk)
+	for u := -1; u <= 1; u++ {
+		c.set(cx+u*side, 35, dollHeadLash)
 	}
-	for _, x := range []int{cx - 4, cx - 3, cx + 3, cx + 4} {
-		c.set(x, 36, dollHeadInk)
+	for _, u := range []int{-2, 2} {
+		c.set(cx+u*side, 36, dollHeadLash)
 	}
-	c.set(cx-side*4, 37, dollHeadInk)
-	c.set(cx+side*5, 34, dollHeadInk)
+	for _, u := range []int{-3, 3} {
+		c.set(cx+u*side, 37, dollHeadLash)
+	}
+	c.set(cx+side*4, 36, dollHeadLash)
+	c.set(cx+side*5, 35, dollHeadLash)
 	if gender == 0 {
-		c.set(cx+side*6, 33, dollHeadInk)
+		c.set(cx+side*5, 34, dollHeadLash)
+		c.set(cx+side*6, 34, dollHeadLash)
+	} else if gender == 2 {
+		c.set(cx+side*5, 34, dollHeadLash)
 	}
-	for x := cx - 2; x <= cx+2; x++ {
-		if x < cx-1 || x > cx+1 {
-			c.set(x, 38, dollHeadSoftPink)
-		}
+	for u := -1; u <= 1; u++ {
+		c.set(cx+u*side, 38, dollHeadAlpha(dollHeadSoftPink, 135))
 	}
 }
 
 func dollHeadBrows(c *harborCanvas, gender int, hp dollHeadPal, face int) {
-	co := hp.dark
-	left := []int{35, 36, 37, 38, 39, 40, 41, 42}
-	for i, x := range left {
-		y := 28
-		if i == 0 || i == len(left)-1 {
-			y = 29
-		}
-		if face == 3 {
-			if i >= 5 {
-				y++
-			}
-		}
+	co := dollHeadMix(hp.dark, dollHeadFaceLine, 105)
+	ys := []int{29, 28, 28, 28, 28, 29, 29, 29}
+	switch face {
+	case 1, 2:
+		ys = []int{29, 28, 27, 27, 28, 28, 29, 29}
+	case 3:
+		ys = []int{28, 28, 28, 29, 29, 29, 30, 30}
+	case 4:
+		ys = []int{30, 29, 29, 29, 29, 30, 30, 30}
+	}
+	for i, y := range ys {
+		x := 35 + i
 		c.set(x, y, co)
-		if gender == 1 && i > 0 && i < len(left)-1 {
-			c.set(x, y+1, co)
-		}
-		c.set(95-x+1, y, co)
-		if gender == 1 && i > 0 && i < len(left)-1 {
-			c.set(95-x+1, y+1, co)
-		}
+		c.set(96-x, y, co)
 	}
 }
 
-func dollHeadBlush(c *harborCanvas, gender, face int) {
-	alpha := uint8(95)
+func dollHeadInnerLeft(inner []bool, w, y int) int {
+	if y < 0 || w <= 0 || (y+1)*w > len(inner) {
+		return -1
+	}
+	for x := 24; x <= 48; x++ {
+		if inner[y*w+x] {
+			return x
+		}
+	}
+	return -1
+}
+
+func dollHeadBlush(c *harborCanvas, gender, face int, inner []bool) {
+	alpha := uint8(145)
 	if gender == 0 {
-		alpha = 145
+		alpha = 155
 	} else if gender == 1 {
-		alpha = 55
+		alpha = 118
+	} else {
+		alpha = 142
 	}
 	if face == 3 {
-		alpha = min(alpha, uint8(70))
+		alpha = 112
+	} else if face == 4 {
+		alpha = 105
 	}
-	co := color.RGBA{R: 0xF4, G: 0x87, B: 0x8B, A: alpha}
-	for _, p := range [][2]int{{32, 42}, {33, 42}, {32, 43}, {33, 43}, {34, 43}} {
-		c.set(p[0], p[1], co)
-		c.set(95-p[0], p[1], co)
+	pink := dollHeadAlpha(dollHeadSoftPink, alpha)
+	for _, p := range [][2]int{
+		{5, 43}, {4, 44}, {2, 45},
+		{3, 43}, {2, 44}, {0, 45},
+		{1, 43}, {0, 44},
+	} {
+		left := dollHeadInnerLeft(inner, c.w, p[1])
+		if left < 0 {
+			continue
+		}
+		x := left + p[0]
+		if x < c.w && inner[p[1]*c.w+x] && inner[p[1]*c.w+(96-x)] {
+			c.set(x, p[1], pink)
+			c.set(96-x, p[1], pink)
+		}
+	}
+	for _, p := range [][2]int{{3, 42}, {2, 43}} {
+		left := dollHeadInnerLeft(inner, c.w, p[1])
+		if left < 0 {
+			continue
+		}
+		x := left + p[0]
+		milk := dollHeadAlpha(dollHeadMilk, 150)
+		if x < c.w && inner[p[1]*c.w+x] && inner[p[1]*c.w+(96-x)] {
+			c.set(x, p[1], milk)
+			c.set(96-x, p[1], milk)
+		}
 	}
 }
 
 func dollHeadMouth(c *harborCanvas, gender, face int, sp dollHeadPal) {
-	lip := dollHeadColor(0x924557)
-	soft := dollHeadColor(0xD47A82)
+	lip := dollHeadColor(0x8A4E68)
+	soft := dollHeadColor(0xD97892)
+	fill := dollHeadColor(0xC75F7C)
+	tongue := dollHeadColor(0xF4AEC0)
 	switch face {
 	case 0:
-		c.set(47, 47, lip)
-		c.set(48, 47, soft)
-		c.set(49, 47, lip)
-		c.set(47, 48, sp.shadow)
-		c.set(49, 48, sp.shadow)
-	case 1, 2:
-		c.set(45, 46, lip)
-		c.set(46, 47, lip)
-		for x := 47; x <= 49; x++ {
-			c.set(x, 48, lip)
+		for _, x := range []int{44, 48, 52} {
+			c.set(x, 46, lip)
 		}
-		c.set(50, 47, lip)
-		c.set(51, 46, lip)
-		c.set(48, 49, soft)
-	case 3:
-		for x := 46; x <= 50; x++ {
+		for _, x := range []int{45, 47, 49, 51} {
+			c.set(x, 47, lip)
+		}
+		c.set(46, 48, soft)
+		c.set(50, 48, soft)
+	case 1, 2:
+		for _, x := range []int{45, 48, 51} {
+			c.set(x, 46, lip)
+		}
+		for _, x := range []int{44, 46, 48, 50, 52} {
 			c.set(x, 47, lip)
 		}
 		c.set(45, 48, lip)
 		c.set(51, 48, lip)
+		for _, x := range []int{46, 47, 49, 50} {
+			c.set(x, 48, fill)
+		}
+		for x := 47; x <= 49; x++ {
+			c.set(x, 48, tongue)
+		}
+		for x := 47; x <= 49; x++ {
+			c.set(x, 49, lip)
+		}
+	case 3:
+		c.set(45, 46, lip)
+		c.set(51, 46, lip)
+		c.set(46, 47, lip)
+		c.set(50, 47, lip)
+		for x := 47; x <= 49; x++ {
+			c.set(x, 48, lip)
+		}
 	case 4:
 		c.set(47, 47, lip)
 		c.set(48, 47, lip)
-		c.set(47, 48, soft)
-		c.set(48, 48, soft)
-	}
-	if gender == 1 {
-		c.set(48, 49, sp.shadow)
+		c.set(47, 48, fill)
+		c.set(48, 48, fill)
 	}
 }
 
@@ -312,7 +423,7 @@ func dollHeadEars(c *harborCanvas, d dollSpec, hp, sp dollHeadPal) {
 		for _, cx := range []int{27, 69} {
 			m := dollHeadMask(c)
 			dollHeadAddEllipse(m, c.w, c.h, cx, 36, 3, 6)
-			in := dollHeadShape(c, m, sp.base, dollHeadInk)
+			in := dollHeadShape(c, m, sp.base, dollHeadFaceLine)
 			im := dollHeadMask(c)
 			dollHeadAddEllipse(im, c.w, c.h, cx, 37, 1, 3)
 			dollHeadPaint(c, dollHeadIntersect(in, im), sp.shadow)
@@ -327,7 +438,7 @@ func dollHeadEars(c *harborCanvas, d dollSpec, hp, sp dollHeadPal) {
 			}
 			m := dollHeadMask(c)
 			dollHeadAddPoly(m, c.w, c.h, pts...)
-			in := dollHeadShape(c, m, hp.base, dollHeadInk)
+			in := dollHeadShape(c, m, hp.base, dollHeadFaceLine)
 			im := dollHeadMask(c)
 			if !flip {
 				dollHeadAddPoly(im, c.w, c.h, 29, 20, 32, 10, 39, 18)
@@ -343,7 +454,7 @@ func dollHeadEars(c *harborCanvas, d dollSpec, hp, sp dollHeadPal) {
 		for i, ec := range ears {
 			m := dollHeadMask(c)
 			dollHeadAddEllipse(m, c.w, c.h, ec[0], ec[1], 7, 12)
-			in := dollHeadShape(c, m, hp.base, dollHeadInk)
+			in := dollHeadShape(c, m, hp.base, dollHeadFaceLine)
 			im := dollHeadMask(c)
 			dollHeadAddEllipse(im, c.w, c.h, ec[0], ec[1]+2, 3, 8)
 			dollHeadPaint(c, dollHeadIntersect(in, im), dollHeadSoftPink)
@@ -364,7 +475,7 @@ func dollHeadEars(c *harborCanvas, d dollSpec, hp, sp dollHeadPal) {
 			}
 			m := dollHeadMask(c)
 			dollHeadAddPoly(m, c.w, c.h, pts...)
-			in := dollHeadShape(c, m, sp.base, dollHeadInk)
+			in := dollHeadShape(c, m, sp.base, dollHeadFaceLine)
 			im := dollHeadMask(c)
 			if !flip {
 				dollHeadAddLine(im, c.w, c.h, 22, 25, 29, 33)
@@ -388,7 +499,7 @@ func dollHeadEars(c *harborCanvas, d dollSpec, hp, sp dollHeadPal) {
 			}
 			m := dollHeadMask(c)
 			dollHeadAddPoly(m, c.w, c.h, pts...)
-			in := dollHeadShape(c, m, sp.base, dollHeadInk)
+			in := dollHeadShape(c, m, sp.base, dollHeadFaceLine)
 			im := dollHeadMask(c)
 			dollHeadAddPoly(im, c.w, c.h, pts...)
 			painted := dollHeadIntersect(in, im)
@@ -411,7 +522,7 @@ func dollHeadEars(c *harborCanvas, d dollSpec, hp, sp dollHeadPal) {
 			}
 			m := dollHeadMask(c)
 			dollHeadAddPoly(m, c.w, c.h, pts...)
-			dollHeadShape(c, m, dollHeadColor(0x6A567D), dollHeadInk)
+			dollHeadShape(c, m, dollHeadColor(0x6A567D), dollHeadFaceLine)
 			if !flip {
 				c.line(29, 19, 21, 5, dollHeadRim)
 				c.line(31, 18, 26, 11, hp.light)
@@ -432,7 +543,7 @@ func dollHeadEars(c *harborCanvas, d dollSpec, hp, sp dollHeadPal) {
 			}
 			em := dollHeadMask(c)
 			dollHeadAddPoly(em, c.w, c.h, ep...)
-			dollHeadShape(c, em, sp.base, dollHeadInk)
+			dollHeadShape(c, em, sp.base, dollHeadFaceLine)
 		}
 	}
 }

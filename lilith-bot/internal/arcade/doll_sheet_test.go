@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -43,7 +44,7 @@ func dollSheetDecodePNG(t *testing.T, data []byte) image.Image {
 
 func TestDollSheetCoverage(t *testing.T) {
 	specs := dollSheetAllSpecs()
-	for field, opts := range dollOptionNames {
+	for field, opts := range dollOptionNames[:dollLegacyFieldCount] {
 		seen := make([]bool, len(opts))
 		for _, d := range specs {
 			seen[dollRaw(d)[field]] = true
@@ -56,29 +57,205 @@ func TestDollSheetCoverage(t *testing.T) {
 	}
 }
 
+func TestDollSheetOuterHairBounds(t *testing.T) {
+	if got := dollSheetHeadSourceX(48); math.Abs(got-48) > 1e-9 {
+		t.Fatalf("head scale moved x centre: got %.3f, want 48", got)
+	}
+	for x := 17; x <= 79; x++ {
+		want := 48 + (float64(x)-48)/dollSheetHeadScale
+		if got := dollSheetHeadSourceX(x); math.Abs(got-want) > 1e-9 {
+			t.Fatalf("centre band x=%d changed: got %.3f, want %.3f", x, got, want)
+		}
+	}
+	if left, right := dollSheetHeadSourceX(2), dollSheetHeadSourceX(93); left != 0 || right != 95 {
+		t.Fatalf("outer endpoints map to %.3f..%.3f, want 0..95", left, right)
+	}
+	if left, right := dollSheetHeadSourceX(1), dollSheetHeadSourceX(94); left >= 0 || right <= 95 {
+		t.Fatalf("outside safe range must be empty, got source %.3f..%.3f", left, right)
+	}
+	prev := dollSheetHeadSourceX(2)
+	for x := 3; x <= 93; x++ {
+		got := dollSheetHeadSourceX(x)
+		if got <= prev {
+			t.Fatalf("outer compression not monotonic at x=%d: %.3f <= %.3f", x, got, prev)
+		}
+		if got < 0 || got > 95 {
+			t.Fatalf("safe x=%d maps outside source: %.3f", x, got)
+		}
+		prev = got
+	}
+
+	twintail := dollSpec{0, 1, 0, 0, 2, 3, 8, 1, 1, 7, 1, 3, 1, 4, 0}
+	specs := append(dollSheetAllSpecs(), twintail)
+	for j, d := range specs {
+		layers := dollSheetLayers(d)
+		for name, layer := range map[string]*harborCanvas{"back": layers.Back, "head": layers.Head} {
+			minX, _, maxX, _ := dollSheetOpaqueBounds(layer)
+			if minX < dollSheetOuterMinX || maxX > dollSheetOuterMaxX {
+				t.Fatalf("spec %d %s horizontal bounds %d..%d, want within %d..%d",
+					j, name, minX, maxX, dollSheetOuterMinX, dollSheetOuterMaxX)
+			}
+		}
+	}
+}
+
+func TestDollSheetLowerOuterHairBehindBody(t *testing.T) {
+	headColor := color.RGBA{R: 0x91, G: 0x21, B: 0x33, A: 0xFF}
+	bodyColor := color.RGBA{R: 0x12, G: 0x82, B: 0x44, A: 0xFF}
+	synthetic := func() dollSheetLayerSet {
+		layers := dollSheetLayerSet{
+			Back: newHarborCanvas(dollSheetW, dollSheetH, color.RGBA{}),
+			Body: newHarborCanvas(dollSheetW, dollSheetH, color.RGBA{}),
+			Head: newHarborCanvas(dollSheetW, dollSheetH, color.RGBA{}),
+		}
+		put := func(c *harborCanvas, x, y int, co color.RGBA) { c.px[y*dollSheetW+x] = co }
+		put(layers.Head, 23, 67, headColor)
+		put(layers.Head, 73, 67, headColor)
+		put(layers.Body, 73, 67, bodyColor)
+		put(layers.Head, 73, 66, headColor)
+		put(layers.Body, 73, 66, bodyColor)
+		put(layers.Head, 48, 67, headColor)
+		put(layers.Body, 48, 67, bodyColor)
+		put(layers.Head, 72, 67, headColor)
+		put(layers.Body, 72, 67, bodyColor)
+		return layers
+	}
+	raw := dollSheetComposite(synthetic())
+	if got := raw.px[67*dollSheetW+23]; got != headColor {
+		t.Fatalf("moved left outer hair vanished without body overlap: %v", got)
+	}
+	for _, tc := range []struct {
+		x, y int
+		want color.RGBA
+	}{
+		{73, 67, bodyColor},
+		{73, 66, headColor},
+		{48, 67, headColor},
+		{72, 67, headColor},
+	} {
+		if got := raw.px[tc.y*dollSheetW+tc.x]; got != tc.want {
+			t.Fatalf("composite order at (%d,%d)=%v, want %v", tc.x, tc.y, got, tc.want)
+		}
+	}
+
+	twintail := dollSpec{0, 1, 0, 0, 2, 3, 8, 1, 1, 7, 1, 3, 1, 4, 0}
+	layers := dollSheetLayers(twintail)
+	raw = dollSheetComposite(layers)
+	protected := 0
+	for y := dollSheetOuterHairY; y < dollSheetH; y++ {
+		for x := 0; x < dollSheetW; x++ {
+			if !dollSheetOuterLowerHair(x, y) {
+				continue
+			}
+			body := layers.Body.px[y*dollSheetW+x]
+			if body.A != 0 {
+				protected++
+				if got := raw.px[y*dollSheetW+x]; got != body {
+					t.Fatalf("outer prop covered at (%d,%d): got %v, want body %v", x, y, got, body)
+				}
+			}
+		}
+	}
+	if protected < 40 {
+		t.Fatalf("twintail sample has too few protected outer prop pixels: %d", protected)
+	}
+}
+
 func TestDollSheetSpriteLayers(t *testing.T) {
 	for j, d := range dollSheetAllSpecs() {
+		layers := dollSheetLayers(d)
+		for name, layer := range map[string]*harborCanvas{
+			"back": layers.Back, "body": layers.Body, "head": layers.Head,
+		} {
+			if layer.w != 96 || layer.h != 128 {
+				t.Fatalf("spec %d %s: layer %dx%d, want 96x128", j, name, layer.w, layer.h)
+			}
+			opaque, clear := 0, 0
+			for _, co := range layer.px {
+				if co.A == 0 {
+					clear++
+				} else {
+					opaque++
+				}
+			}
+			if opaque < 120 || clear < 6000 {
+				t.Fatalf("spec %d %s: expected transparent sparse layer, opaque=%d clear=%d", j, name, opaque, clear)
+			}
+		}
+		backMinY, backMaxY := 128, -1
+		for y := 0; y < 128; y++ {
+			for x := 0; x < 96; x++ {
+				if layers.Back.px[y*96+x].A != 0 {
+					backMinY, backMaxY = min(backMinY, y), max(backMaxY, y)
+				}
+			}
+		}
+		if backMinY < 0 || backMaxY > 112 || backMaxY < 65 {
+			t.Fatalf("spec %d: back hair vertical bounds %d..%d", j, backMinY, backMaxY)
+		}
+		headMaxY, headMinY, faceMaxY := -1, 128, -1
+		for y := 0; y < 128; y++ {
+			for x := 0; x < 96; x++ {
+				if layers.Head.px[y*96+x].A != 0 {
+					headMinY, headMaxY = min(headMinY, y), max(headMaxY, y)
+					if x >= 43 && x <= 52 {
+						faceMaxY = max(faceMaxY, y)
+					}
+				}
+			}
+		}
+		shape := dollHeadIndex(d.Shape, len(dollOptionNames[14]))
+		faceBottoms := [...]int{65, 67, 65, 64, 65}
+		wantFaceBottom := faceBottoms[shape]
+		if headMinY < 1 || headMinY > 18 || headMaxY > 82 || faceMaxY != wantFaceBottom {
+			t.Fatalf("spec %d shape %d: head=%d..%d face bottom=%d, want uncropped top and face bottom %d",
+				j, shape, headMinY, headMaxY, faceMaxY, wantFaceBottom)
+		}
+		bodyMaxY, neck := -1, 0
+		for y := 0; y < 128; y++ {
+			for x := 0; x < 96; x++ {
+				if layers.Body.px[y*96+x].A != 0 {
+					bodyMaxY = max(bodyMaxY, y)
+				}
+				if x >= 42 && x <= 53 && y >= 62 && y <= 68 && layers.Body.px[y*96+x].A != 0 {
+					neck++
+				}
+			}
+		}
+		if bodyMaxY != 117 || neck < 20 {
+			t.Fatalf("spec %d: body bottom=%d neck/shoulder px=%d, want 117 and filled join", j, bodyMaxY, neck)
+		}
+
+		raw := dollSheetComposite(layers)
 		sp := dollSprite(d)
 		if sp.w != 96 || sp.h != 128 {
 			t.Fatalf("spec %d: sprite %dx%d, want 96x128", j, sp.w, sp.h)
 		}
-		want := newHarborCanvas(96, 128, color.RGBA{})
-		dollHead(want, dollNormalize(d), true)
-		dollBody(want, dollNormalize(d))
-		dollHead(want, dollNormalize(d), false)
-		for i := range want.px {
-			if want.px[i] != sp.px[i] {
-				t.Fatalf("spec %d: layer mismatch at (%d,%d)", j, i%96, i/96)
+		outline, shadow := 0, 0
+		for i := range sp.px {
+			if raw.px[i].A != 0 && sp.px[i] != raw.px[i] {
+				t.Fatalf("spec %d: composite layer mismatch at (%d,%d)", j, i%96, i/96)
+			}
+			if raw.px[i].A == 0 {
+				if sp.px[i] == dollSheetCream {
+					outline++
+				}
+				if sp.px[i].A > 0 && sp.px[i].A < 255 {
+					shadow++
+				}
 			}
 		}
+		if outline < 140 || shadow < 120 {
+			t.Fatalf("spec %d: sticker edge px=%d shadow px=%d", j, outline, shadow)
+		}
 		opaque := 0
-		for _, co := range sp.px {
+		for _, co := range raw.px {
 			if co.A != 0 {
 				opaque++
 			}
 		}
 		if opaque < 800 {
-			t.Fatalf("spec %d: sprite too sparse (%d px)", j, opaque)
+			t.Fatalf("spec %d: figure too sparse (%d px)", j, opaque)
 		}
 		again := dollSprite(d)
 		for i := range sp.px {
@@ -152,11 +329,13 @@ func TestDollSheetCardPNG(t *testing.T) {
 	}
 }
 
-func TestDollSheetNightBootContrast(t *testing.T) {
+func TestDollSheetPastelStickerContrast(t *testing.T) {
 	d := dollSheetTestSpec(0)
 	if d.Scene != 1 {
 		t.Fatalf("test spec scene=%d, want night(1)", d.Scene)
 	}
+	layers := dollSheetLayers(d)
+	raw := dollSheetComposite(layers)
 	sp := dollSprite(d)
 	img := dollSheetDecodePNG(t, dollCard(d))
 	luma := func(co color.RGBA) int {
@@ -165,25 +344,36 @@ func TestDollSheetNightBootContrast(t *testing.T) {
 	at := func(x, y int) color.RGBA {
 		return color.RGBAModel.Convert(img.At(x*4+1, y*4+1)).(color.RGBA)
 	}
-	darkShoes := 0
-	for y := 112; y <= 120; y++ {
+	darkBoots, creamEdge, softShadow := 0, 0, 0
+	for y := 108; y <= 117; y++ {
 		for x := 0; x < dollSheetW; x++ {
-			co := sp.px[y*dollSheetW+x]
-			if co.A != 0 && luma(co) < 85 {
-				darkShoes++
+			co := layers.Body.px[y*dollSheetW+x]
+			if co.A != 0 && luma(co) < 145 {
+				darkBoots++
 			}
 		}
 	}
-	if darkShoes < 20 {
-		t.Fatalf("night card sample lacks dark boots (%d px)", darkShoes)
+	for i, co := range sp.px {
+		if raw.px[i].A == 0 && co == dollSheetCream {
+			creamEdge++
+		}
+		if raw.px[i].A == 0 && co.A > 0 && co.A < 180 {
+			softShadow++
+		}
+	}
+	if darkBoots < 18 {
+		t.Fatalf("night card sample lacks dark cocoa boots (%d px)", darkBoots)
+	}
+	if creamEdge < 140 || softShadow < 120 {
+		t.Fatalf("sticker treatment too weak: outline=%d shadow=%d", creamEdge, softShadow)
 	}
 	ringL, ringR := at(27, 117), at(69, 117)
 	seaL, seaR := at(20, 117), at(76, 117)
-	if luma(ringL)-luma(seaL) < 18 || luma(ringR)-luma(seaR) < 18 {
+	if luma(ringL)-luma(seaL) < 12 || luma(ringR)-luma(seaR) < 12 {
 		t.Fatalf("night dais too dim: ring L/R %d/%d sea %d/%d", luma(ringL), luma(ringR), luma(seaL), luma(seaR))
 	}
-	if luma(ringL) < 88 || luma(ringR) < 88 {
-		t.Fatalf("night dais not pale enough: L=%d R=%d", luma(ringL), luma(ringR))
+	if luma(ringL) < 170 || luma(ringR) < 170 {
+		t.Fatalf("night dais not pastel enough: L=%d R=%d", luma(ringL), luma(ringR))
 	}
 }
 

@@ -1,199 +1,216 @@
 package arcade
 
+import "image/color"
+
 func dollHeadHairCap(c *harborCanvas) []bool {
 	m := dollHeadMask(c)
-	dollHeadAddPoly(m, c.w, c.h,
-		40, 13, 56, 13, 63, 15, 66, 19, 67, 24, 65, 26,
-		56, 25, 48, 25, 40, 26, 31, 26, 29, 24, 30, 18, 34, 14)
+	dollHeadAddEllipse(m, c.w, c.h, 48, 20, 19, 8)
+	dollHeadAddEllipse(m, c.w, c.h, 33, 24, 7, 5)
+	dollHeadAddEllipse(m, c.w, c.h, 63, 24, 7, 5)
 	return m
+}
+
+func dollHeadHairClump(c *harborCanvas, pts []int, fill, line color.RGBA) []bool {
+	m := dollHeadMask(c)
+	dollHeadAddPoly(m, c.w, c.h, pts...)
+	return dollHeadShape(c, m, fill, line)
+}
+
+func dollHeadHairCloud(c *harborCanvas, parts [][4]int, fill, line color.RGBA) []bool {
+	m := dollHeadMask(c)
+	for _, q := range parts {
+		dollHeadAddEllipse(m, c.w, c.h, q[0], q[1], q[2], q[3])
+	}
+	return dollHeadShape(c, m, fill, line)
+}
+
+func dollHeadHairJoin(c *harborCanvas, in []bool, more ...[]bool) []bool {
+	for _, b := range more {
+		for i := range in {
+			in[i] = in[i] || b[i]
+		}
+	}
+	return in
+}
+
+func dollHeadHairCrownFill(c *harborCanvas, hp dollHeadPal) []bool {
+	m := dollHeadHairCap(c)
+	in := dollHeadShape(c, m, hp.base, dollHeadInk)
+	for y := 22; y < c.h; y++ {
+		for x := 31; x <= 65; x++ {
+			if m[y*c.w+x] {
+				c.set(x, y, hp.base)
+			}
+		}
+	}
+	dollHeadHairSwoosh(c, in, 32, 22, 37, 14, 47, 14, 1, hp.light)
+	dollHeadHairSwoosh(c, in, 54, 16, 61, 17, 65, 22, 1, hp.shadow)
+	return in
 }
 
 func dollHeadFrontHair(c *harborCanvas, d dollSpec, hp dollHeadPal) {
 	style := dollHeadIndex(d.Hair, 8)
-	m := dollHeadHairCap(c)
+	dp := dollHeadDyes[dollHeadIndex(d.Dye, len(dollHeadDyes))]
+	in := dollHeadHairCrownFill(c, hp)
 	switch style {
 	case 0:
-		dollHeadAddPoly(m, c.w, c.h, 30, 18, 44, 17, 42, 25, 38, 27, 35, 23, 31, 25)
-		dollHeadAddPoly(m, c.w, c.h, 42, 17, 51, 17, 49, 24, 47, 27, 45, 24)
-		dollHeadAddPoly(m, c.w, c.h, 50, 17, 64, 18, 66, 25, 61, 23, 58, 27, 54, 24)
-		dollHeadAddPoly(m, c.w, c.h, 29, 24, 33, 25, 33, 33, 30, 35, 28, 31)
-		dollHeadAddPoly(m, c.w, c.h, 63, 25, 67, 24, 68, 31, 66, 35, 63, 33)
-		in := dollHeadShape(c, m, hp.base, dollHeadInk)
-		dollHeadHairBand(c, in, 57, 13, 15, 24, hp.shadow)
-		dollHeadHairBand(c, in, 64, 27, 8, 10, hp.dark)
-		dollHeadHairLine(c, in, 33, 18, 39, 15, hp.light)
-		dollHeadHairLine(c, in, 39, 15, 47, 14, hp.light)
-		dollHeadHairLine(c, in, 36, 17, 35, 24, hp.dark)
-		dollHeadHairLine(c, in, 46, 17, 46, 25, hp.dark)
-		dollHeadHairLine(c, in, 58, 17, 61, 24, hp.dark)
-		dollHeadHairDot(c, in, 32, 20, dollHeadRim)
-		dollHeadHairDot(c, in, 34, 17, dollHeadRim)
-		dollHeadHairDot(c, in, 37, 15, dollHeadRim)
-		dollHeadHairDot(c, in, 66, 31, dollHeadCool)
+		dollHeadHairClump(c, []int{46, 16, 37, 17, 30, 22, 32, 26, 40, 23, 43, 20}, hp.shadow, dollHeadInk)
+		dollHeadHairClump(c, []int{50, 16, 59, 17, 66, 22, 64, 26, 56, 23, 53, 20}, hp.shadow, dollHeadInk)
+		b1 := dollHeadHairClump(c, []int{46, 15, 38, 16, 31, 21, 29, 26, 34, 25, 37, 27, 41, 22, 44, 18}, hp.base, dollHeadInk)
+		b2 := dollHeadHairClump(c, []int{46, 16, 42, 21, 40, 25, 42, 28, 45, 25, 46, 21}, hp.base, dollHeadInk)
+		b3 := dollHeadHairClump(c, []int{49, 16, 53, 21, 53, 25, 55, 28, 58, 24, 56, 19}, hp.base, dollHeadInk)
+		b4 := dollHeadHairClump(c, []int{50, 15, 59, 16, 66, 21, 67, 26, 63, 25, 60, 27, 56, 22, 53, 18}, hp.base, dollHeadInk)
+		s1 := dollHeadHairClump(c, []int{29, 25, 33, 24, 32, 32, 33, 38, 30, 41, 27, 37, 28, 30}, hp.base, dollHeadInk)
+		s2 := dollHeadHairClump(c, []int{63, 24, 67, 25, 68, 31, 69, 38, 66, 41, 63, 38, 64, 32}, hp.base, dollHeadInk)
+		a1 := dollHeadHairClump(c, []int{45, 15, 46, 11, 49, 10, 52, 12, 54, 14, 50, 14, 48, 14}, hp.base, dollHeadInk)
+		f1 := dollHeadHairClump(c, []int{30, 22, 24, 20, 21, 16, 26, 17, 31, 20}, hp.base, dollHeadInk)
+		in = dollHeadHairJoin(c, in, b1, b2, b3, b4, s1, s2, a1, f1)
+		dollHeadHairSwoosh(c, in, 44, 18, 37, 20, 36, 25, 0, hp.dark)
+		dollHeadHairSwoosh(c, in, 52, 18, 58, 21, 60, 24, 0, hp.dark)
+		dollHeadHairSwoosh(c, in, 30, 29, 28, 35, 31, 39, 0, hp.light)
+		dollHeadHairSwoosh(c, in, 66, 29, 68, 35, 65, 39, 0, hp.light)
+		dollHeadHairGloss(c, in, 39, 20, hp)
+		dollHeadHairDot(c, in, 56, 19, dollHeadRim)
+		dollHeadHairBlossom(c, 63, 21, dp)
+		dollHeadHairLine(c, in, 58, 28, 62, 26, dp.light)
+		c.set(57, 27, dollHeadWhite)
 	case 1:
-		dollHeadAddPoly(m, c.w, c.h, 48, 14, 48, 24, 45, 27, 41, 25, 36, 27, 30, 22, 36, 16)
-		dollHeadAddPoly(m, c.w, c.h, 48, 14, 64, 16, 66, 24, 61, 27, 57, 25, 54, 27, 48, 24)
-		dollHeadAddPoly(m, c.w, c.h, 27, 25, 33, 24, 33, 31, 32, 39, 33, 47, 30, 49, 28, 45, 29, 38, 27, 32)
-		dollHeadAddPoly(m, c.w, c.h, 64, 24, 70, 25, 69, 32, 68, 38, 69, 45, 67, 49, 64, 47, 63, 39, 64, 31)
-		in := dollHeadShape(c, m, hp.base, dollHeadInk)
-		dollHeadHairBand(c, in, 54, 13, 18, 37, hp.shadow)
-		dollHeadHairBand(c, in, 67, 22, 8, 30, hp.dark)
-		for _, seg := range [][4]int{
-			{37, 16, 36, 25}, {44, 15, 43, 25}, {56, 16, 58, 25},
-			{30, 27, 30, 44}, {66, 28, 66, 45},
-		} {
-			dollHeadHairLine(c, in, seg[0], seg[1], seg[2], seg[3], hp.dark)
-		}
-		dollHeadHairLine(c, in, 32, 18, 38, 15, hp.light)
-		dollHeadHairLine(c, in, 38, 15, 46, 14, hp.light)
-		dollHeadHairLine(c, in, 28, 27, 28, 40, hp.light)
-		dollHeadHairLine(c, in, 28, 41, 30, 47, hp.light)
-		for _, p := range [][2]int{{32, 18}, {35, 16}, {39, 15}, {44, 14}} {
-			dollHeadHairDot(c, in, p[0], p[1], dollHeadRim)
-		}
-		dollHeadHairDot(c, in, 69, 44, dollHeadCool)
+		dollHeadHairClump(c, []int{48, 15, 37, 17, 29, 22, 31, 26, 39, 23, 45, 19}, hp.shadow, dollHeadInk)
+		dollHeadHairClump(c, []int{49, 15, 59, 17, 67, 22, 65, 26, 57, 23, 52, 19}, hp.shadow, dollHeadInk)
+		b1 := dollHeadHairClump(c, []int{47, 15, 39, 16, 32, 21, 29, 26, 34, 25, 38, 27, 42, 22, 45, 18}, hp.base, dollHeadInk)
+		b2 := dollHeadHairClump(c, []int{47, 16, 44, 21, 43, 26, 45, 28, 48, 25, 49, 20, 48, 17}, hp.base, dollHeadInk)
+		b3 := dollHeadHairClump(c, []int{49, 16, 53, 21, 55, 26, 58, 28, 59, 23, 56, 18}, hp.base, dollHeadInk)
+		b4 := dollHeadHairClump(c, []int{50, 15, 60, 16, 66, 21, 68, 26, 63, 25, 59, 27, 55, 22, 52, 18}, hp.base, dollHeadInk)
+		s1 := dollHeadHairClump(c, []int{29, 25, 33, 25, 32, 34, 34, 43, 32, 49, 29, 50, 27, 44, 27, 35}, hp.base, dollHeadInk)
+		s2 := dollHeadHairClump(c, []int{63, 25, 67, 25, 69, 35, 69, 44, 67, 50, 64, 49, 62, 43, 64, 34}, hp.base, dollHeadInk)
+		a1 := dollHeadHairClump(c, []int{45, 15, 45, 11, 48, 10, 51, 11, 50, 13, 48, 14}, hp.base, dollHeadInk)
+		in = dollHeadHairJoin(c, in, b1, b2, b3, b4, s1, s2, a1)
+		dollHeadHairSwoosh(c, in, 45, 18, 37, 21, 36, 25, 0, hp.dark)
+		dollHeadHairSwoosh(c, in, 52, 18, 59, 21, 61, 25, 0, hp.dark)
+		dollHeadHairSwoosh(c, in, 30, 29, 28, 40, 31, 47, 0, hp.light)
+		dollHeadHairSwoosh(c, in, 66, 29, 68, 40, 65, 47, 0, hp.light)
+		dollHeadHairGloss(c, in, 39, 20, hp)
+		dollHeadHairBlossom(c, 62, 21, dp)
+		dollHeadHairDot(c, in, 31, 51, dollHeadCool)
+		dollHeadHairDot(c, in, 65, 51, dollHeadCool)
 	case 2:
-		dollHeadAddPoly(m, c.w, c.h, 31, 20, 44, 18, 40, 27, 36, 23, 32, 26)
-		dollHeadAddPoly(m, c.w, c.h, 43, 17, 52, 17, 50, 24, 48, 27, 45, 24)
-		dollHeadAddPoly(m, c.w, c.h, 51, 17, 64, 18, 66, 26, 61, 23, 57, 27, 54, 22)
-		dollHeadAddPoly(m, c.w, c.h, 27, 29, 32, 27, 33, 34, 31, 42, 27, 41, 25, 35)
-		dollHeadAddPoly(m, c.w, c.h, 63, 27, 68, 29, 70, 35, 68, 41, 64, 42, 62, 34)
-		in := dollHeadShape(c, m, hp.base, dollHeadInk)
-		dollHeadHairBand(c, in, 56, 13, 16, 26, hp.shadow)
-		dollHeadHairBand(c, in, 65, 30, 6, 14, hp.dark)
-		dollHeadHairLine(c, in, 32, 21, 40, 19, hp.light)
-		dollHeadHairLine(c, in, 40, 19, 45, 17, hp.light)
-		dollHeadHairLine(c, in, 35, 20, 37, 25, hp.dark)
-		dollHeadHairLine(c, in, 47, 18, 48, 26, hp.dark)
-		dollHeadHairLine(c, in, 58, 19, 61, 25, hp.dark)
-		dollHeadHairLine(c, in, 29, 30, 28, 38, hp.light)
-		dollHeadHairLine(c, in, 66, 31, 67, 38, hp.shadow)
-		for _, p := range [][2]int{{33, 20}, {36, 18}, {40, 18}} {
-			dollHeadHairDot(c, in, p[0], p[1], dollHeadRim)
-		}
-		dollHeadHairDot(c, in, 68, 40, dollHeadCool)
+		dollHeadHairClump(c, []int{48, 15, 38, 17, 30, 23, 34, 27, 42, 22, 46, 18}, hp.shadow, dollHeadInk)
+		dollHeadHairClump(c, []int{49, 15, 59, 18, 66, 24, 62, 27, 55, 23, 51, 18}, hp.shadow, dollHeadInk)
+		b1 := dollHeadHairClump(c, []int{47, 15, 41, 17, 35, 21, 31, 26, 35, 25, 40, 28, 44, 22}, hp.base, dollHeadInk)
+		b2 := dollHeadHairClump(c, []int{48, 15, 45, 20, 42, 26, 43, 28, 47, 25, 49, 19}, hp.base, dollHeadInk)
+		b3 := dollHeadHairClump(c, []int{49, 15, 52, 20, 53, 26, 55, 28, 57, 23, 54, 18}, hp.base, dollHeadInk)
+		b4 := dollHeadHairClump(c, []int{50, 16, 58, 16, 65, 20, 68, 25, 64, 24, 61, 27, 57, 24, 55, 20}, hp.base, dollHeadInk)
+		s1 := dollHeadHairClump(c, []int{29, 25, 33, 24, 32, 32, 34, 37, 31, 40, 27, 38, 28, 30}, hp.base, dollHeadInk)
+		s2 := dollHeadHairClump(c, []int{63, 24, 67, 25, 68, 30, 69, 38, 65, 40, 62, 37, 64, 32}, hp.base, dollHeadInk)
+		a1 := dollHeadHairClump(c, []int{46, 15, 45, 11, 48, 10, 50, 12, 49, 14, 54, 13, 51, 15}, hp.base, dollHeadInk)
+		in = dollHeadHairJoin(c, in, b1, b2, b3, b4, s1, s2, a1)
+		dollHeadHairSwoosh(c, in, 45, 17, 37, 20, 36, 25, 0, hp.dark)
+		dollHeadHairSwoosh(c, in, 51, 18, 58, 21, 61, 24, 0, hp.dark)
+		dollHeadHairSwoosh(c, in, 30, 30, 29, 35, 32, 38, 0, hp.light)
+		dollHeadHairSwoosh(c, in, 66, 30, 67, 35, 64, 38, 0, hp.light)
+		dollHeadHairGloss(c, in, 39, 20, hp)
+		dollHeadHairBlossom(c, 63, 21, dp)
+		dollHeadHairDot(c, in, 57, 18, dollHeadRim)
 	case 3:
-		dollHeadAddPoly(m, c.w, c.h,
-			29, 21, 35, 16, 48, 14, 64, 18, 66, 26, 61, 24, 56, 27,
-			51, 23, 46, 27, 40, 23, 35, 26, 31, 24)
-		dollHeadAddPoly(m, c.w, c.h, 28, 26, 32, 24, 32, 35, 30, 37, 27, 33)
-		dollHeadAddPoly(m, c.w, c.h, 64, 25, 68, 24, 69, 31, 67, 37, 66, 42, 64, 42, 63, 36, 64, 31)
-		in := dollHeadShape(c, m, hp.base, dollHeadInk)
-		dollHeadHairBand(c, in, 55, 13, 17, 34, hp.shadow)
-		dollHeadHairBand(c, in, 65, 27, 7, 17, hp.dark)
-		dollHeadHairLine(c, in, 34, 18, 44, 15, hp.light)
-		dollHeadHairLine(c, in, 44, 15, 56, 17, hp.light)
-		dollHeadHairLine(c, in, 38, 18, 45, 24, hp.dark)
-		dollHeadHairLine(c, in, 51, 18, 57, 24, hp.dark)
-		dollHeadHairLine(c, in, 29, 28, 29, 34, hp.light)
-		dollHeadHairLine(c, in, 66, 28, 67, 35, hp.shadow)
-		for _, p := range [][2]int{{31, 20}, {35, 17}, {40, 15}, {45, 15}} {
-			dollHeadHairDot(c, in, p[0], p[1], dollHeadRim)
-		}
-		dollHeadHairDot(c, in, 65, 41, dollHeadCool)
+		dollHeadHairClump(c, []int{49, 15, 39, 17, 32, 22, 35, 26, 43, 22, 47, 18}, hp.shadow, dollHeadInk)
+		b1 := dollHeadHairClump(c, []int{48, 15, 41, 17, 34, 21, 30, 26, 35, 25, 39, 28, 44, 22}, hp.base, dollHeadInk)
+		b2 := dollHeadHairClump(c, []int{48, 15, 45, 20, 43, 25, 45, 28, 48, 25, 49, 19}, hp.base, dollHeadInk)
+		b3 := dollHeadHairClump(c, []int{49, 16, 53, 21, 54, 25, 57, 27, 59, 23, 55, 18}, hp.base, dollHeadInk)
+		b4 := dollHeadHairClump(c, []int{51, 15, 60, 16, 66, 21, 67, 25, 63, 24, 60, 26, 56, 22}, hp.base, dollHeadInk)
+		s1 := dollHeadHairClump(c, []int{29, 25, 33, 24, 32, 33, 34, 41, 31, 45, 27, 43, 28, 34}, hp.base, dollHeadInk)
+		s2 := dollHeadHairClump(c, []int{64, 25, 68, 25, 69, 31, 67, 36, 64, 35, 63, 30}, hp.base, dollHeadInk)
+		a1 := dollHeadHairClump(c, []int{46, 15, 47, 11, 50, 9, 53, 11, 51, 13, 48, 14}, hp.base, dollHeadInk)
+		in = dollHeadHairJoin(c, in, b1, b2, b3, b4, s1, s2, a1)
+		dollHeadHairSwoosh(c, in, 46, 17, 38, 20, 36, 25, 0, hp.dark)
+		dollHeadHairSwoosh(c, in, 51, 18, 58, 21, 61, 24, 0, hp.dark)
+		dollHeadHairSwoosh(c, in, 30, 29, 29, 39, 31, 43, 0, hp.light)
+		dollHeadHairGloss(c, in, 38, 20, hp)
+		dollHeadHairBlossom(c, 61, 20, dp)
+		dollHeadHairDot(c, in, 57, 18, dollHeadRim)
+		dollHeadHairDot(c, in, 69, 44, dollHeadCool)
 	case 4:
-		dollHeadAddPoly(m, c.w, c.h,
-			30, 21, 66, 21, 67, 26, 63, 25, 60, 26, 56, 25, 52, 26,
-			48, 25, 44, 26, 40, 25, 36, 26, 32, 25, 29, 26)
-		dollHeadAddPoly(m, c.w, c.h, 27, 24, 32, 24, 33, 33, 32, 41, 34, 46, 31, 47, 28, 43, 26, 34)
-		dollHeadAddPoly(m, c.w, c.h, 64, 24, 69, 24, 70, 34, 68, 43, 65, 47, 62, 46, 64, 41, 63, 33)
-		in := dollHeadShape(c, m, hp.base, dollHeadInk)
-		dollHeadHairBand(c, in, 52, 13, 20, 34, hp.shadow)
-		dollHeadHairBand(c, in, 65, 29, 7, 20, hp.dark)
-		for _, x := range []int{34, 40, 46, 52, 58, 64} {
-			dollHeadHairLine(c, in, x, 18, x-1, 25, hp.dark)
-		}
-		dollHeadHairLine(c, in, 31, 16, 39, 14, hp.light)
-		dollHeadHairLine(c, in, 32, 25, 33, 34, hp.light)
-		dollHeadHairLine(c, in, 29, 34, 31, 43, hp.light)
-		dollHeadHairLine(c, in, 66, 29, 67, 38, hp.shadow)
-		for _, p := range [][2]int{{32, 16}, {36, 14}, {41, 14}} {
-			dollHeadHairDot(c, in, p[0], p[1], dollHeadRim)
-		}
-		dollHeadHairDot(c, in, 67, 45, dollHeadCool)
+		dollHeadHairClump(c, []int{47, 15, 37, 17, 31, 23, 34, 26, 42, 22, 45, 18}, hp.shadow, dollHeadInk)
+		dollHeadHairClump(c, []int{50, 15, 59, 17, 66, 23, 62, 26, 55, 22, 52, 18}, hp.shadow, dollHeadInk)
+		b1 := dollHeadHairClump(c, []int{47, 15, 38, 17, 32, 22, 29, 26, 34, 26, 37, 24, 41, 27, 43, 23}, hp.base, dollHeadInk)
+		b2 := dollHeadHairClump(c, []int{46, 15, 42, 21, 41, 25, 44, 28, 47, 25, 48, 20}, hp.base, dollHeadInk)
+		b3 := dollHeadHairClump(c, []int{48, 15, 51, 20, 51, 24, 53, 27, 55, 24, 55, 20}, hp.base, dollHeadInk)
+		b4 := dollHeadHairClump(c, []int{50, 15, 60, 17, 66, 22, 68, 26, 63, 26, 60, 24, 56, 27, 53, 22}, hp.base, dollHeadInk)
+		s1 := dollHeadHairClump(c, []int{29, 25, 33, 24, 32, 31, 34, 36, 31, 38, 26, 36, 24, 32, 27, 28}, hp.base, dollHeadInk)
+		s2 := dollHeadHairClump(c, []int{64, 24, 68, 25, 70, 28, 72, 32, 70, 36, 66, 38, 63, 36, 64, 31}, hp.base, dollHeadInk)
+		a1 := dollHeadHairClump(c, []int{46, 15, 47, 11, 50, 10, 52, 12, 50, 14}, hp.base, dollHeadInk)
+		in = dollHeadHairJoin(c, in, b1, b2, b3, b4, s1, s2, a1)
+		dollHeadHairSwoosh(c, in, 45, 18, 37, 20, 36, 25, 0, hp.dark)
+		dollHeadHairSwoosh(c, in, 52, 18, 59, 21, 61, 24, 0, hp.dark)
+		dollHeadHairSwoosh(c, in, 31, 29, 27, 32, 27, 35, 0, hp.light)
+		dollHeadHairSwoosh(c, in, 66, 29, 69, 32, 69, 35, 0, hp.light)
+		dollHeadHairGloss(c, in, 38, 20, hp)
+		dollHeadHairSwoosh(c, in, 55, 19, 61, 19, 64, 23, 1, hp.light)
+		dollHeadHairBlossom(c, 62, 21, dp)
+		dollHeadHairDot(c, in, 58, 27, dollHeadRim)
 	case 5:
-		discs := [][3]int{
-			{40, 21, 8}, {48, 22, 9}, {56, 21, 8}, {62, 24, 7}, {33, 24, 7},
-			{34, 23, 4}, {41, 23, 4}, {48, 22, 4}, {55, 23, 4}, {61, 23, 4},
-			{29, 31, 4}, {27, 37, 4}, {29, 43, 3}, {67, 31, 4}, {69, 37, 4}, {67, 43, 3},
-		}
-		for _, q := range discs {
-			dollHeadAddDisc(m, c.w, c.h, q[0], q[1], q[2])
-		}
-		in := dollHeadShape(c, m, hp.base, dollHeadInk)
-		dollHeadHairBand(c, in, 51, 13, 20, 34, hp.shadow)
-		dollHeadHairBand(c, in, 66, 28, 8, 18, hp.dark)
-		for _, seg := range [][4]int{
-			{34, 17, 39, 14}, {42, 14, 48, 13}, {53, 14, 59, 16},
-			{33, 20, 35, 25}, {41, 19, 43, 25}, {48, 17, 48, 25},
-			{56, 20, 57, 25}, {27, 31, 29, 36}, {26, 39, 28, 44},
-			{67, 30, 68, 36}, {69, 39, 68, 44},
+		dollHeadHairClump(c, []int{47, 15, 37, 17, 31, 23, 35, 26, 42, 22, 45, 18}, hp.shadow, dollHeadInk)
+		dollHeadHairClump(c, []int{50, 15, 60, 17, 66, 23, 62, 26, 55, 22, 52, 18}, hp.shadow, dollHeadInk)
+		b1 := dollHeadHairCloud(c, [][4]int{
+			{33, 23, 5, 5}, {37, 25, 5, 5}, {41, 22, 5, 5}, {45, 25, 5, 6},
+			{50, 23, 5, 6}, {54, 25, 5, 5}, {58, 22, 5, 5}, {62, 24, 5, 5},
+			{39, 27, 3, 2}, {46, 28, 3, 2}, {52, 28, 3, 2}, {59, 27, 3, 2},
+		}, hp.base, dollHeadInk)
+		s1 := dollHeadHairCloud(c, [][4]int{{29, 26, 5, 5}, {28, 32, 4, 5}, {31, 37, 4, 4}}, hp.base, dollHeadInk)
+		s2 := dollHeadHairCloud(c, [][4]int{{67, 26, 5, 5}, {68, 32, 4, 5}, {65, 37, 4, 4}}, hp.base, dollHeadInk)
+		a1 := dollHeadHairCloud(c, [][4]int{{47, 13, 3, 3}, {50, 11, 2, 2}, {52, 14, 2, 2}}, hp.base, dollHeadInk)
+		in = dollHeadHairJoin(c, in, b1, s1, s2, a1)
+		for _, q := range [][6]int{
+			{32, 25, 35, 21, 41, 22}, {44, 24, 47, 20, 50, 22}, {55, 24, 59, 21, 63, 23},
 		} {
-			dollHeadHairLine(c, in, seg[0], seg[1], seg[2], seg[3], hp.light)
+			dollHeadHairSwoosh(c, in, q[0], q[1], q[2], q[3], q[4], q[5], 0, hp.shadow)
 		}
-		for _, seg := range [][4]int{
-			{35, 24, 32, 28}, {42, 25, 45, 28}, {55, 25, 53, 28},
-			{60, 22, 64, 26}, {30, 32, 28, 37}, {28, 40, 30, 44},
-		} {
-			dollHeadHairLine(c, in, seg[0], seg[1], seg[2], seg[3], hp.dark)
-		}
-		for _, p := range [][2]int{{34, 15}, {39, 13}, {44, 13}, {48, 13}} {
-			dollHeadHairDot(c, in, p[0], p[1], dollHeadRim)
-		}
-		dollHeadHairDot(c, in, 69, 41, dollHeadCool)
+		dollHeadHairSwoosh(c, in, 28, 29, 26, 34, 31, 38, 0, hp.light)
+		dollHeadHairSwoosh(c, in, 68, 29, 70, 34, 65, 38, 0, hp.light)
+		dollHeadHairGloss(c, in, 39, 20, hp)
+		dollHeadHairSwoosh(c, in, 55, 20, 60, 19, 64, 22, 1, hp.light)
+		dollHeadHairBlossom(c, 62, 21, dp)
+		dollHeadHairDot(c, in, 47, 19, dollHeadRim)
+		dollHeadHairDot(c, in, 31, 39, dollHeadCool)
+		dollHeadHairDot(c, in, 65, 39, dollHeadCool)
 	case 6:
-		dollHeadAddPoly(m, c.w, c.h, 29, 22, 40, 17, 44, 25, 39, 27, 35, 24, 31, 26)
-		dollHeadAddPoly(m, c.w, c.h, 42, 17, 66, 21, 66, 26, 61, 24, 56, 27, 51, 23, 46, 27)
-		dollHeadAddPoly(m, c.w, c.h, 28, 26, 32, 24, 32, 33, 30, 38, 28, 35)
-		for _, q := range [][3]int{{68, 25, 3}, {66, 31, 3}, {68, 37, 3}} {
-			dollHeadAddDisc(m, c.w, c.h, q[0], q[1], q[2])
-		}
-		in := dollHeadShape(c, m, hp.base, dollHeadInk)
-		dollHeadHairBand(c, in, 55, 16, 18, 28, hp.shadow)
-		for _, seg := range [][4]int{
-			{32, 20, 35, 25}, {38, 17, 41, 23}, {44, 15, 47, 22},
-			{50, 15, 53, 22}, {57, 17, 59, 23}, {63, 19, 65, 25},
-		} {
-			dollHeadHairLine(c, in, seg[0], seg[1], seg[2], seg[3], hp.dark)
-			dollHeadHairLine(c, in, seg[0]+1, seg[1]-1, seg[2]+1, seg[3]-1, hp.light)
-		}
-		dollHeadHairLine(c, in, 35, 24, 45, 25, hp.shadow)
-		dollHeadHairLine(c, in, 49, 24, 59, 25, hp.base)
-		dollHeadHairLine(c, in, 30, 28, 30, 36, hp.light)
-		for _, p := range [][2]int{{32, 18}, {36, 15}, {41, 14}, {46, 13}} {
-			dollHeadHairDot(c, in, p[0], p[1], dollHeadRim)
-		}
-		dollHeadHairDot(c, in, 69, 37, dollHeadCool)
+		dollHeadHairClump(c, []int{48, 15, 37, 17, 30, 22, 32, 26, 40, 22, 45, 18}, hp.shadow, dollHeadInk)
+		dollHeadHairClump(c, []int{50, 15, 60, 17, 66, 22, 64, 26, 56, 22, 52, 18}, hp.shadow, dollHeadInk)
+		b1 := dollHeadHairClump(c, []int{47, 15, 39, 17, 33, 22, 30, 26, 35, 25, 38, 27, 42, 22, 45, 18}, hp.base, dollHeadInk)
+		b2 := dollHeadHairClump(c, []int{47, 15, 44, 21, 43, 26, 45, 28, 48, 25, 48, 18}, hp.base, dollHeadInk)
+		b3 := dollHeadHairClump(c, []int{49, 15, 52, 21, 53, 26, 56, 28, 57, 23, 53, 18}, hp.base, dollHeadInk)
+		b4 := dollHeadHairClump(c, []int{50, 15, 60, 16, 65, 21, 67, 26, 63, 25, 60, 27, 56, 22}, hp.base, dollHeadInk)
+		s1 := dollHeadHairClump(c, []int{29, 25, 33, 24, 32, 32, 34, 38, 31, 40, 27, 38, 28, 31}, hp.base, dollHeadInk)
+		s2 := dollHeadHairClump(c, []int{63, 24, 67, 25, 68, 31, 69, 38, 65, 40, 62, 38, 64, 32}, hp.base, dollHeadInk)
+		a1 := dollHeadHairClump(c, []int{46, 15, 48, 11, 51, 11, 53, 14, 49, 14}, hp.base, dollHeadInk)
+		in = dollHeadHairJoin(c, in, b1, b2, b3, b4, s1, s2, a1)
+		dollHeadHairSwoosh(c, in, 45, 18, 37, 20, 36, 25, 0, hp.dark)
+		dollHeadHairSwoosh(c, in, 52, 18, 59, 21, 61, 24, 0, hp.dark)
+		dollHeadHairSwoosh(c, in, 30, 29, 28, 35, 31, 38, 0, hp.light)
+		dollHeadHairSwoosh(c, in, 66, 29, 68, 35, 65, 38, 0, hp.light)
+		dollHeadHairGloss(c, in, 39, 20, hp)
+		dollHeadHairBlossom(c, 63, 21, dp)
+		dollHeadHairDot(c, in, 57, 18, dollHeadRim)
 	case 7:
-		dollHeadAddPoly(m, c.w, c.h,
-			29, 23, 34, 17, 49, 14, 64, 18, 66, 26, 60, 24, 55, 27,
-			49, 24, 43, 27, 37, 24, 32, 26)
-		dollHeadAddPoly(m, c.w, c.h, 64, 24, 68, 26, 69, 35, 67, 43, 65, 48, 62, 45, 64, 39, 63, 31)
-		dollHeadAddPoly(m, c.w, c.h, 28, 26, 33, 24, 33, 33, 31, 37, 28, 34)
-		for _, q := range [][3]int{{29, 30, 4}, {27, 36, 4}, {29, 42, 4}} {
-			dollHeadAddDisc(m, c.w, c.h, q[0], q[1], q[2])
-		}
-		in := dollHeadShape(c, m, hp.base, dollHeadInk)
-		dollHeadHairBand(c, in, 54, 13, 18, 39, hp.shadow)
-		dollHeadHairBand(c, in, 67, 30, 7, 19, hp.dark)
-		for i, cy := range []int{30, 36, 42} {
-			co, hl := hp.shadow, hp.base
-			if i%2 == 1 {
-				co, hl = hp.dark, hp.light
-			}
-			dollHeadHairLine(c, in, 25, cy+2, 33, cy-2, co)
-			dollHeadHairLine(c, in, 26, cy+1, 31, cy-2, hl)
-		}
-		dollHeadHairLine(c, in, 35, 18, 47, 15, hp.light)
-		dollHeadHairLine(c, in, 47, 15, 58, 18, hp.light)
-		dollHeadHairLine(c, in, 38, 18, 45, 25, hp.dark)
-		dollHeadHairLine(c, in, 52, 18, 58, 25, hp.dark)
-		dollHeadHairLine(c, in, 65, 27, 67, 38, hp.shadow)
-		dollHeadHairLine(c, in, 65, 39, 66, 45, hp.base)
-		for _, p := range [][2]int{{32, 21}, {36, 18}, {41, 15}, {46, 14}} {
-			dollHeadHairDot(c, in, p[0], p[1], dollHeadRim)
-		}
-		dollHeadHairDot(c, in, 66, 46, dollHeadCool)
+		dollHeadHairClump(c, []int{48, 15, 37, 17, 30, 22, 33, 26, 41, 22, 45, 18}, hp.shadow, dollHeadInk)
+		dollHeadHairClump(c, []int{50, 15, 60, 17, 66, 22, 63, 26, 56, 22, 52, 18}, hp.shadow, dollHeadInk)
+		b1 := dollHeadHairClump(c, []int{48, 15, 39, 17, 32, 22, 29, 26, 34, 25, 39, 27, 43, 22, 46, 18}, hp.base, dollHeadInk)
+		b2 := dollHeadHairClump(c, []int{48, 15, 44, 21, 42, 26, 45, 29, 48, 25, 49, 19}, hp.base, dollHeadInk)
+		b3 := dollHeadHairClump(c, []int{49, 15, 53, 20, 56, 25, 59, 28, 60, 23, 56, 18}, hp.base, dollHeadInk)
+		b4 := dollHeadHairClump(c, []int{50, 15, 59, 16, 66, 21, 68, 26, 63, 25, 60, 28, 56, 23, 53, 19}, hp.base, dollHeadInk)
+		s1 := dollHeadHairClump(c, []int{29, 25, 33, 25, 32, 34, 34, 42, 31, 48, 29, 55, 25, 54, 25, 46, 27, 40, 26, 33}, hp.base, dollHeadInk)
+		s2 := dollHeadHairClump(c, []int{64, 25, 68, 25, 69, 33, 68, 40, 70, 46, 70, 54, 66, 55, 64, 48, 62, 42, 64, 34}, hp.base, dollHeadInk)
+		a1 := dollHeadHairClump(c, []int{45, 15, 44, 11, 47, 9, 50, 10, 52, 13, 49, 14, 47, 13}, hp.base, dollHeadInk)
+		f1 := dollHeadHairClump(c, []int{28, 22, 22, 19, 24, 23, 29, 25}, hp.base, dollHeadInk)
+		f2 := dollHeadHairClump(c, []int{67, 22, 73, 19, 71, 23, 66, 25}, hp.base, dollHeadInk)
+		in = dollHeadHairJoin(c, in, b1, b2, b3, b4, s1, s2, a1, f1, f2)
+		dollHeadHairSwoosh(c, in, 45, 18, 37, 20, 36, 25, 0, hp.dark)
+		dollHeadHairSwoosh(c, in, 52, 18, 59, 21, 61, 25, 0, hp.dark)
+		dollHeadHairSwoosh(c, in, 30, 29, 28, 42, 30, 52, 0, hp.light)
+		dollHeadHairSwoosh(c, in, 66, 29, 68, 42, 66, 52, 0, hp.light)
+		dollHeadHairGloss(c, in, 39, 20, hp)
+		dollHeadHairBlossom(c, 62, 21, dp)
+		dollHeadHairDot(c, in, 56, 18, dollHeadRim)
+		dollHeadHairDot(c, in, 29, 56, dollHeadCool)
 	}
 }
 

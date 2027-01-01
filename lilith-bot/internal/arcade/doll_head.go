@@ -11,10 +11,10 @@ type dollHeadPal struct {
 }
 
 var (
-	dollHeadInk   = dollHeadColor(0x24213A)
-	dollHeadRim   = dollHeadColor(0xFFE0C2)
-	dollHeadCool  = dollHeadColor(0x594B7C)
-	dollHeadWhite = dollHeadColor(0xFFF8EE)
+	dollHeadInk   = dollHeadColor(0x4A2D45)
+	dollHeadRim   = dollHeadColor(0xFFEADF)
+	dollHeadCool  = dollHeadColor(0x7D5C7A)
+	dollHeadWhite = dollHeadColor(0xFFFBF4)
 
 	dollHeadSkins = [5]dollHeadPal{
 		{dollHeadColor(0xFFE2D0), dollHeadColor(0xFFF0E1), dollHeadColor(0xF1BFA9), dollHeadColor(0xCF8E75)},
@@ -24,36 +24,36 @@ var (
 		{dollHeadColor(0x734638), dollHeadColor(0x8D5945), dollHeadColor(0x543127), dollHeadColor(0x3B211F)},
 	}
 	dollHeadHairs = [10]dollHeadPal{
-		{dollHeadColor(0x273650), dollHeadColor(0x42658B), dollHeadColor(0x1A243D), dollHeadColor(0x161A31)},
-		{dollHeadColor(0xD9D4DF), dollHeadColor(0xFFF5E8), dollHeadColor(0x9E98B0), dollHeadColor(0x655D7D)},
-		{dollHeadColor(0x8F6244), dollHeadColor(0xC79469), dollHeadColor(0x593C36), dollHeadColor(0x3E2930)},
-		{dollHeadColor(0xE97F9D), dollHeadColor(0xFFC0C8), dollHeadColor(0xA24F78), dollHeadColor(0x70385F)},
-		{dollHeadColor(0xBA6043), dollHeadColor(0xE89662), dollHeadColor(0x753B3C), dollHeadColor(0x512B32)},
-		{dollHeadColor(0x9A84C6), dollHeadColor(0xD1B8E6), dollHeadColor(0x65518F), dollHeadColor(0x453B6C)},
-		{dollHeadColor(0x4DA89A), dollHeadColor(0x8DDCC3), dollHeadColor(0x2B6B70), dollHeadColor(0x254B5B)},
-		{dollHeadColor(0xD6AA4E), dollHeadColor(0xFFE08A), dollHeadColor(0x8D6638), dollHeadColor(0x604437)},
-		{dollHeadColor(0x8BBDDB), dollHeadColor(0xD2EFF3), dollHeadColor(0x5279A7), dollHeadColor(0x3E5683)},
-		{dollHeadColor(0x765A92), dollHeadColor(0xB292BF), dollHeadColor(0x453860), dollHeadColor(0x342B4D)},
+		{dollHeadColor(0x9C7068), dollHeadColor(0xE6B79B), dollHeadColor(0x70515B), dollHeadColor(0x503744)},
+		{dollHeadColor(0xEFE2DB), dollHeadColor(0xFFFBF2), dollHeadColor(0xC0A9B8), dollHeadColor(0x8F7990)},
+		{dollHeadColor(0xBE8B74), dollHeadColor(0xF4CBA9), dollHeadColor(0x8B6266), dollHeadColor(0x644552)},
+		{dollHeadColor(0xEE95AF), dollHeadColor(0xFFD2DE), dollHeadColor(0xC66F92), dollHeadColor(0x96486D)},
+		{dollHeadColor(0xCF806F), dollHeadColor(0xF6B79C), dollHeadColor(0x985F69), dollHeadColor(0x704454)},
+		{dollHeadColor(0xAF99D8), dollHeadColor(0xE2D2F5), dollHeadColor(0x7D69A8), dollHeadColor(0x59477E)},
+		{dollHeadColor(0x82C8B8), dollHeadColor(0xC6F1DF), dollHeadColor(0x508F95), dollHeadColor(0x386570)},
+		{dollHeadColor(0xE4BF78), dollHeadColor(0xFFE7AA), dollHeadColor(0xAB805F), dollHeadColor(0x7C5754)},
+		{dollHeadColor(0x9BC3DE), dollHeadColor(0xD6F0F5), dollHeadColor(0x6C8FB6), dollHeadColor(0x4E6792)},
+		{dollHeadColor(0x9B82BC), dollHeadColor(0xCDB7E2), dollHeadColor(0x6D578F), dollHeadColor(0x504070)},
 	}
 	dollHeadEyes = [8]dollHeadPal{
-		{dollHeadColor(0x2F86C8), dollHeadColor(0x77D8EE), dollHeadColor(0x1F568A), dollHeadInk},
-		{dollHeadColor(0xD88821), dollHeadColor(0xFFD060), dollHeadColor(0x985117), dollHeadInk},
-		{dollHeadColor(0x2C9B68), dollHeadColor(0x7DE0A5), dollHeadColor(0x1B654E), dollHeadInk},
-		{dollHeadColor(0x7D58BC), dollHeadColor(0xC698EB), dollHeadColor(0x4D377F), dollHeadInk},
-		{dollHeadColor(0xC44768), dollHeadColor(0xF18BA0), dollHeadColor(0x842D52), dollHeadInk},
-		{dollHeadColor(0x8A96AC), dollHeadColor(0xDCE4EE), dollHeadColor(0x566076), dollHeadInk},
-		{dollHeadColor(0xD3A12F), dollHeadColor(0xFFE47A), dollHeadColor(0x8E651F), dollHeadInk},
-		{dollHeadColor(0x61402E), dollHeadColor(0xA56D4A), dollHeadColor(0x3D271F), dollHeadInk},
+		{dollHeadColor(0x45A8D8), dollHeadColor(0xA8ECF7), dollHeadColor(0x2B6AA3), dollHeadInk},
+		{dollHeadColor(0xF2B04B), dollHeadColor(0xFFE7A0), dollHeadColor(0xC47A2C), dollHeadInk},
+		{dollHeadColor(0x54C79B), dollHeadColor(0xA5F3CE), dollHeadColor(0x2E8A73), dollHeadInk},
+		{dollHeadColor(0x9A7AD8), dollHeadColor(0xD6B8F5), dollHeadColor(0x6850A5), dollHeadInk},
+		{dollHeadColor(0xE56D92), dollHeadColor(0xFFADC2), dollHeadColor(0xAC4872), dollHeadInk},
+		{dollHeadColor(0xA9B9D1), dollHeadColor(0xEEF5FC), dollHeadColor(0x7685A3), dollHeadInk},
+		{dollHeadColor(0xECC655), dollHeadColor(0xFFF3A8), dollHeadColor(0xB48E37), dollHeadInk},
+		{dollHeadColor(0x9B6A55), dollHeadColor(0xDDB08A), dollHeadColor(0x6B463F), dollHeadInk},
 	}
 	dollHeadDyes = [8]dollHeadPal{
-		{dollHeadColor(0x2C466F), dollHeadColor(0x5679AD), dollHeadColor(0x1D2D4F), dollHeadColor(0x24213A)},
-		{dollHeadColor(0xB43D55), dollHeadColor(0xF1757B), dollHeadColor(0x75253F), dollHeadColor(0x24213A)},
-		{dollHeadColor(0x24847C), dollHeadColor(0x64C4B2), dollHeadColor(0x165259), dollHeadColor(0x24213A)},
-		{dollHeadColor(0x74528E), dollHeadColor(0xB38DC5), dollHeadColor(0x493261), dollHeadColor(0x24213A)},
-		{dollHeadColor(0xDAD5DD), dollHeadColor(0xFFF7EE), dollHeadColor(0x9790AA), dollHeadColor(0x24213A)},
-		{dollHeadColor(0xB97B4C), dollHeadColor(0xE9B47D), dollHeadColor(0x7B4B34), dollHeadColor(0x24213A)},
-		{dollHeadColor(0x32303C), dollHeadColor(0x615A72), dollHeadColor(0x1D1C28), dollHeadColor(0x24213A)},
-		{dollHeadColor(0xB95777), dollHeadColor(0xEE8CA4), dollHeadColor(0x792F57), dollHeadColor(0x24213A)},
+		{dollHeadColor(0xC99C8C), dollHeadColor(0xF3D5BE), dollHeadColor(0x997068), dollHeadColor(0x6E4C58)},
+		{dollHeadColor(0xF09BB5), dollHeadColor(0xFFD4DF), dollHeadColor(0xC66D92), dollHeadColor(0x8E4569)},
+		{dollHeadColor(0x7FCBBE), dollHeadColor(0xBCF0DF), dollHeadColor(0x4F9698), dollHeadColor(0x376D78)},
+		{dollHeadColor(0xB398D6), dollHeadColor(0xDEC8EF), dollHeadColor(0x8166A8), dollHeadColor(0x57467B)},
+		{dollHeadColor(0xECE4E0), dollHeadColor(0xFFF9F2), dollHeadColor(0xB7A8B5), dollHeadColor(0x806E85)},
+		{dollHeadColor(0xD8A781), dollHeadColor(0xF7D2A8), dollHeadColor(0xA27A72), dollHeadColor(0x72525E)},
+		{dollHeadColor(0x654960), dollHeadColor(0x97738A), dollHeadColor(0x463146), dollHeadColor(0x342433)},
+		{dollHeadColor(0xCB7898), dollHeadColor(0xECA7BC), dollHeadColor(0x8E4F77), dollHeadColor(0x623653)},
 	}
 )
 

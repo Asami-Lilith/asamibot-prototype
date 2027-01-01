@@ -10,23 +10,27 @@ import (
 )
 
 const (
-	dollFieldCount   = 14
-	dollCodeVersion  = "D1"
-	dollCodeLen      = 15
-	dollMaxUsers     = 256
-	dollChecksumBase = uint64(36 * 36 * 36 * 36)
-	dollAlphabet     = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-	dollFullText     = "潮汐衣橱存档席位已满（256人），本次未保存。\n下一步：稍后再试，已有存档可继续使用。"
+	dollFieldCount       = 15
+	dollLegacyFieldCount = 14
+	dollCodeVersion      = "D1"
+	dollShapeCodeVersion = "D2"
+	dollCodeLen          = 15
+	dollShapeCodeLen     = 16
+	dollMaxUsers         = 256
+	dollChecksumBase     = uint64(36 * 36 * 36 * 36)
+	dollAlphabet         = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	dollFullText         = "潮汐衣橱存档席位已满（256人），本次未保存。\n下一步：稍后再试，已有存档可继续使用。"
 )
 
 type dollSpec struct {
 	Gender, Race, Build, Skin, Hair, Color, Eye, Face int
 	Outfit, Dye, Jewel, Pose, Prop, Scene             int
+	Shape                                             int
 }
 
 var dollFieldNames = [dollFieldCount]string{
 	"性别", "种族", "体型", "肤色", "发型", "发色", "瞳色",
-	"表情", "服装", "染色", "饰品", "姿势", "道具", "场景",
+	"表情", "服装", "染色", "饰品", "姿势", "道具", "场景", "脸型",
 }
 
 var dollOptionNames = [dollFieldCount][]string{
@@ -44,6 +48,7 @@ var dollOptionNames = [dollFieldCount][]string{
 	{"站立", "挥手", "叉腰", "举物", "行礼"},
 	{"空手", "提灯", "花束", "法杖", "短剑", "信封"},
 	{"黎明", "星夜", "夕照", "雪港", "花庭"},
+	{"团子脸", "鹅蛋脸", "桃心脸", "娃娃脸", "瓜子脸"},
 }
 
 var dollFieldAliases = [dollFieldCount][]string{
@@ -61,12 +66,13 @@ var dollFieldAliases = [dollFieldCount][]string{
 	{"姿势", "动作", "pose"},
 	{"道具", "手持", "prop"},
 	{"场景", "背景", "scene"},
+	{"脸型", "脸廓", "shape"},
 }
 
 func dollRaw(d dollSpec) [dollFieldCount]int {
 	return [dollFieldCount]int{
 		d.Gender, d.Race, d.Build, d.Skin, d.Hair, d.Color, d.Eye,
-		d.Face, d.Outfit, d.Dye, d.Jewel, d.Pose, d.Prop, d.Scene,
+		d.Face, d.Outfit, d.Dye, d.Jewel, d.Pose, d.Prop, d.Scene, d.Shape,
 	}
 }
 
@@ -75,7 +81,7 @@ func dollFromRaw(v [dollFieldCount]int) dollSpec {
 		Gender: v[0], Race: v[1], Build: v[2], Skin: v[3],
 		Hair: v[4], Color: v[5], Eye: v[6], Face: v[7],
 		Outfit: v[8], Dye: v[9], Jewel: v[10], Pose: v[11],
-		Prop: v[12], Scene: v[13],
+		Prop: v[12], Scene: v[13], Shape: v[14],
 	}
 }
 
@@ -135,21 +141,36 @@ func dollChecksum(payload string) string {
 func dollEncode(d dollSpec) string {
 	d = dollNormalize(d)
 	v := dollRaw(d)
+	version, fields := dollCodeVersion, dollLegacyFieldCount
+	if v[14] != 0 {
+		version, fields = dollShapeCodeVersion, dollFieldCount
+	}
 	var n uint64
-	for i := range v {
+	for i := 0; i < fields; i++ {
 		n = n*uint64(len(dollOptionNames[i])) + uint64(v[i])
 	}
-	payload := dollBase36(n, 7)
-	return dollCodeVersion + "-" + payload + "-" + dollChecksum(payload)
+	width := 7
+	if version == dollShapeCodeVersion {
+		width = 8
+	}
+	payload := dollBase36(n, width)
+	return version + "-" + payload + "-" + dollChecksum(payload)
 }
 
 func dollDecode(code string) (dollSpec, bool) {
 	code = strings.ToUpper(strings.TrimSpace(code))
-	if len(code) != dollCodeLen || !strings.HasPrefix(code, dollCodeVersion+"-") || code[10] != '-' {
+	fields := dollFieldCount
+	var payload, check string
+	switch {
+	case len(code) == dollCodeLen && strings.HasPrefix(code, dollCodeVersion+"-") && code[10] == '-':
+		fields = dollLegacyFieldCount
+		payload, check = code[3:10], code[11:15]
+	case len(code) == dollShapeCodeLen && strings.HasPrefix(code, dollShapeCodeVersion+"-") && code[11] == '-':
+		fields = dollFieldCount
+		payload, check = code[3:11], code[12:16]
+	default:
 		return dollSpec{}, false
 	}
-	payload := code[3:10]
-	check := code[11:15]
 	if dollChecksum(payload) != check {
 		return dollSpec{}, false
 	}
@@ -158,7 +179,7 @@ func dollDecode(code string) (dollSpec, bool) {
 		return dollSpec{}, false
 	}
 	var v [dollFieldCount]int
-	for i := dollFieldCount - 1; i >= 0; i-- {
+	for i := fields - 1; i >= 0; i-- {
 		base := uint64(len(dollOptionNames[i]))
 		v[i] = int(n % base)
 		n /= base
@@ -479,10 +500,13 @@ func dollHelpText() string {
 	return strings.Join([]string{
 		"潮汐衣橱",
 		"#捏人：查看草稿",
+		"#捏人 猫糖：试穿樱粉猫灵学院装",
+		"#捏人 奶樱：试穿樱粉波波学院装",
+		"#捏人 星屑：精装查看当前草稿",
 		"#捏人 随机：随机换装并自动存草稿",
 		"#捏人 选项：查看字段与取值",
 		"#捏人 性别=女 长发 樱粉：修改多项",
-		"#捏人 导入 D1-XXXXXXX-XXXX：导入外观码",
+		"#捏人 导入 D1-XXXXXXX-XXXX 或 D2-XXXXXXXX-XXXX：导入外观码",
 		"#捏人 使用：把草稿设为当前",
 		"#捏人 保存 1-3：存入槽位并穿上",
 		"#捏人 切换 1-3：载入槽位并穿上",
@@ -513,7 +537,7 @@ func dollCardResult(d dollSpec, st dollStoreState, note string) Result {
 	text := note + "\n" + strings.Join(dollNames(d), "·") +
 		"\n外观码：" + code +
 		"\n下一步：发送 #捏人 选项 查看字段，或 #捏人 使用 设为当前。"
-	return Result{Text: text, PNG: dollCard(d), State: st}
+	return Result{Text: text, PNG: cottonCard(d), State: st}
 }
 
 func dollFullResult() Result {
@@ -568,8 +592,32 @@ func doll(in Input) Result {
 	if head == "选项" || head == "options" {
 		return Result{Text: dollOptionsText()}
 	}
+	if head == "星屑" {
+		if rest != "" {
+			return Result{Text: "用法：#捏人 星屑"}
+		}
+		code := dollEncode(draft)
+		text := "潮汐衣橱 · 星屑精装草稿\n" + strings.Join(dollNames(draft), "·") +
+			"\n外观码：" + code +
+			"\n下一步：发送 #捏人 选项 查看字段，或 #捏人 使用 设为当前。"
+		return Result{Text: text, PNG: dollCard(draft)}
+	}
 	if dollAtCapacity(st, key) {
 		return dollFullResult()
+	}
+	if head == "猫糖" || head == "奶樱" {
+		if rest != "" {
+			return Result{Text: "用法：#捏人 " + head}
+		}
+		next := dollSpec{0, 1, 0, 0, 0, 3, 0, 0, 1, 7, 0, 0, 0, 0, 0}
+		if head == "奶樱" {
+			next = dollSpec{0, 0, 0, 0, 4, 3, 0, 0, 1, 6, 1, 0, 0, 0, 0}
+		}
+		u.Draft = dollEncode(next)
+		if !dollSetUser(&st, key, u) {
+			return dollFullResult()
+		}
+		return dollCardResult(next, st, "潮汐衣橱 · 已试穿「"+head+"」预设到草稿")
 	}
 	if head == "随机" || head == "random" {
 		next := dollRandom(in, draft)

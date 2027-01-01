@@ -49,7 +49,7 @@ func dollTestCode(t *testing.T, text string) string {
 }
 
 func TestDollTablesAndNames(t *testing.T) {
-	counts := []int{3, 6, 3, 5, 8, 10, 9, 5, 8, 8, 8, 5, 6, 5}
+	counts := []int{3, 6, 3, 5, 8, 10, 9, 5, 8, 8, 8, 5, 6, 5, 5}
 	if len(dollOptionNames) != dollFieldCount || len(dollFieldNames) != dollFieldCount {
 		t.Fatalf("field table size = %d/%d", len(dollOptionNames), len(dollFieldNames))
 	}
@@ -61,15 +61,15 @@ func TestDollTablesAndNames(t *testing.T) {
 	first := dollNames(dollSpec{})
 	wantFirst := []string{
 		"女", "人族", "标准", "浅瓷", "短发", "墨蓝", "海蓝",
-		"平静", "航海服", "海军蓝", "无饰", "站立", "空手", "黎明",
+		"平静", "航海服", "海军蓝", "无饰", "站立", "空手", "黎明", "团子脸",
 	}
 	if strings.Join(first, "|") != strings.Join(wantFirst, "|") {
 		t.Fatalf("default names = %v", first)
 	}
-	last := dollNames(dollSpec{2, 5, 2, 4, 7, 9, 8, 4, 7, 7, 7, 4, 5, 4})
+	last := dollNames(dollSpec{2, 5, 2, 4, 7, 9, 8, 4, 7, 7, 7, 4, 5, 4, 4})
 	wantLast := []string{
 		"中性", "龙裔", "健壮", "深棕", "侧辫", "葡萄", "异瞳",
-		"困倦", "游侠装", "蔷薇", "小帽", "行礼", "信封", "花庭",
+		"困倦", "游侠装", "蔷薇", "小帽", "行礼", "信封", "花庭", "瓜子脸",
 	}
 	if strings.Join(last, "|") != strings.Join(wantLast, "|") {
 		t.Fatalf("last names = %v", last)
@@ -78,14 +78,30 @@ func TestDollTablesAndNames(t *testing.T) {
 
 func TestDollEncodeDecode(t *testing.T) {
 	codes := make(map[string]struct{})
+	defaultCode := dollEncode(dollSpec{})
+	if defaultCode != "D1-0000000-"+dollChecksum("0000000") {
+		t.Fatalf("default legacy code = %q", defaultCode)
+	}
+	shapeCode := dollEncode(dollSpec{Shape: 1})
+	if len(shapeCode) != dollShapeCodeLen || !strings.HasPrefix(shapeCode, dollShapeCodeVersion+"-") ||
+		shapeCode[11] != '-' || shapeCode[12:] != dollChecksum(shapeCode[3:11]) {
+		t.Fatalf("shape D2 code = %q", shapeCode)
+	}
 	for field := 0; field < dollFieldCount; field++ {
 		for value := range dollOptionNames[field] {
 			var raw [dollFieldCount]int
 			raw[field] = value
 			spec := dollFromRaw(raw)
 			code := dollEncode(spec)
-			if len(code) != dollCodeLen || !strings.HasPrefix(code, "D1-") {
+			wantVersion, wantLen := dollCodeVersion, dollCodeLen
+			if value != 0 && field == 14 {
+				wantVersion, wantLen = dollShapeCodeVersion, dollShapeCodeLen
+			}
+			if len(code) != wantLen || !strings.HasPrefix(code, wantVersion+"-") {
 				t.Fatalf("unexpected code format: %q", code)
+			}
+			if wantVersion == dollShapeCodeVersion && (code[11] != '-' || len(code[3:11]) != 8) {
+				t.Fatalf("unexpected D2 layout: %q", code)
 			}
 			if spec != (dollSpec{}) {
 				if _, ok := codes[code]; ok {
@@ -104,23 +120,34 @@ func TestDollEncodeDecode(t *testing.T) {
 		}
 	}
 
-	maxSpec := dollSpec{2, 5, 2, 4, 7, 9, 8, 4, 7, 7, 7, 4, 5, 4}
+	maxSpec := dollSpec{2, 5, 2, 4, 7, 9, 8, 4, 7, 7, 7, 4, 5, 4, 4}
 	code := dollEncode(maxSpec)
+	if len(code) != dollShapeCodeLen || !strings.HasPrefix(code, dollShapeCodeVersion+"-") {
+		t.Fatalf("max shape code = %q, want D2 16 chars", code)
+	}
 	got, ok := dollDecode(code)
 	if !ok || got != maxSpec {
 		t.Fatalf("max round trip = %v, ok=%v", got, ok)
 	}
-	badSpec := dollSpec{-9, 99, -1, 9, -3, 20, 99, -1, 8, 8, 8, 99, -5, 5}
+	badSpec := dollSpec{-9, 99, -1, 9, -3, 20, 99, -1, 8, 8, 8, 99, -5, 5, 99}
 	if dollEncode(badSpec) != dollEncode(dollNormalize(badSpec)) {
 		t.Fatal("encode did not normalize out-of-range fields")
 	}
 
+	legacyCode := dollEncode(dollSpec{2, 5, 2, 4, 7, 9, 8, 4, 7, 7, 7, 4, 5, 4, 0})
+	if len(legacyCode) != dollCodeLen || !strings.HasPrefix(legacyCode, dollCodeVersion+"-") {
+		t.Fatalf("legacy max code changed: %q", legacyCode)
+	}
 	badCodes := []string{
-		"", "D1", code[:len(code)-1], code + "0",
-		"X" + code[1:], code[:3] + "Z" + code[4:], code[:14] + "0",
+		"", "D1", "D2", code[:len(code)-1], code + "0",
+		"X" + code[1:], code[:3] + "Z" + code[4:], code[:len(code)-1] + "0",
+		legacyCode[:len(legacyCode)-1] + "0",
 	}
 	if strings.HasSuffix(code, "0") {
-		badCodes[len(badCodes)-1] = code[:14] + "1"
+		badCodes[len(badCodes)-2] = code[:len(code)-1] + "1"
+	}
+	if strings.HasSuffix(legacyCode, "0") {
+		badCodes[len(badCodes)-1] = legacyCode[:len(legacyCode)-1] + "1"
 	}
 	for _, bad := range badCodes {
 		if _, ok := dollDecode(bad); ok {
@@ -136,19 +163,27 @@ func TestDollApplyFields(t *testing.T) {
 	}{
 		{
 			"性别=男 种族=猫灵 体型 纤细 肤色：深棕 发型双马尾 发色=薰衣草 瞳色=异瞳 表情 眨眼 服装=骑士甲 染色=暮紫 饰品：贝冠 姿势=行礼 道具=信封 场景=雪港",
-			dollSpec{1, 1, 1, 4, 2, 5, 8, 2, 3, 3, 2, 4, 5, 3},
+			dollSpec{1, 1, 1, 4, 2, 5, 8, 2, 3, 3, 2, 4, 5, 3, 0},
 		},
 		{
 			"中性 月兔 健壮 小麦 卷发 冰蓝 紫晶 困倦 游侠装 蔷薇 小帽 举物 短剑 花庭",
-			dollSpec{2, 2, 2, 2, 5, 8, 3, 4, 7, 7, 7, 3, 4, 4},
+			dollSpec{2, 2, 2, 2, 5, 8, 3, 4, 7, 7, 7, 3, 4, 4, 0},
 		},
 		{
 			"女,猫灵、长发/樱粉",
-			dollSpec{0, 1, 0, 0, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0},
+			dollSpec{0, 1, 0, 0, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 		},
 		{
 			"gender=2 build=1 eye=3 scene2 hair=7",
-			dollSpec{2, 0, 1, 0, 7, 0, 3, 0, 0, 0, 0, 0, 0, 2},
+			dollSpec{2, 0, 1, 0, 7, 0, 3, 0, 0, 0, 0, 0, 0, 2, 0},
+		},
+		{
+			"脸型 鹅蛋脸 表情=笑颜",
+			dollSpec{Face: 1, Shape: 1},
+		},
+		{
+			"表情 困倦 脸型=桃心脸",
+			dollSpec{Face: 4, Shape: 2},
 		},
 	}
 	for _, tc := range cases {
@@ -160,7 +195,7 @@ func TestDollApplyFields(t *testing.T) {
 			t.Fatalf("apply %q = %v, want %v", tc.args, got, tc.want)
 		}
 	}
-	base := dollSpec{1, 2, 0, 1, 3, 4, 5, 0, 1, 2, 3, 4, 5, 1}
+	base := dollSpec{1, 2, 0, 1, 3, 4, 5, 0, 1, 2, 3, 4, 5, 1, 0}
 	for _, args := range []string{"不存在", "性别 不存在", "性别 种族", "=女"} {
 		got, msg := dollApplyFields(base, args)
 		if msg == "" || got != base {
@@ -200,7 +235,7 @@ func TestDollStatePrivacyAndLimit(t *testing.T) {
 
 	res = doll(dollTestInput(raw, user, "#捏人", "使用"))
 	raw = dollTestRaw(t, res)
-	want := dollSpec{1, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0}
+	want := dollSpec{1, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 	got, ok := dollCurrent(raw, user)
 	if !ok || got != want {
 		t.Fatalf("current = %v, ok=%v, want %v", got, ok, want)
@@ -276,10 +311,16 @@ func TestDollCommandFlow(t *testing.T) {
 	if len(res.PNG) == 0 || dollTestCode(t, res.Text) != dollEncode(dollSpec{}) {
 		t.Fatalf("initial draft card invalid: %q", res.Text)
 	}
+	if string(res.PNG) != string(cottonCard(dollSpec{})) {
+		t.Fatal("initial draft did not use cotton card")
+	}
 	raw := dollTestRaw(t, res)
 	card := doll(dollTestInput(raw, user, "#角色卡", ""))
 	if len(card.PNG) == 0 || len(card.Text) > arcadeMaxOutputBytes {
 		t.Fatalf("initial character card invalid: png=%d", len(card.PNG))
+	}
+	if string(card.PNG) != string(cottonCard(dollSpec{})) {
+		t.Fatal("character card did not use cotton card")
 	}
 
 	randomRes := doll(dollTestInput(raw, user, "#捏人", "随机"))
@@ -297,9 +338,9 @@ func TestDollCommandFlow(t *testing.T) {
 		t.Fatalf("random draft invalid: %+v, spec=%v", u, randomSpec)
 	}
 
-	args := "性别=女 种族=人族 体型=标准 肤色=浅瓷 发型=双马尾 发色=樱粉 瞳色=翠绿 表情=笑颜 服装=礼裙 染色=绯红 饰品=星夹 姿势=挥手 道具=花束 场景=花庭"
+	args := "性别=女 种族=人族 体型=标准 肤色=浅瓷 发型=双马尾 发色=樱粉 瞳色=翠绿 表情=笑颜 服装=礼裙 染色=绯红 饰品=星夹 姿势=挥手 道具=花束 场景=花庭 脸型=团子脸"
 	res = doll(dollTestInput(raw, user, "#捏人", args))
-	wantOne := dollSpec{0, 0, 0, 0, 2, 3, 2, 1, 6, 1, 1, 1, 2, 4}
+	wantOne := dollSpec{0, 0, 0, 0, 2, 3, 2, 1, 6, 1, 1, 1, 2, 4, 0}
 	raw = dollTestRaw(t, res)
 	u = mustDollStore(t, raw).Users[dollUserKey(user)]
 	got, _ := dollDecode(u.Draft)
@@ -417,6 +458,113 @@ func TestDollCommandFlow(t *testing.T) {
 	}
 }
 
+func TestDollShapeEncodingAndSlots(t *testing.T) {
+	const user, legacyCode = "shape-user", "D1-2TXP33Z-FSPF"
+	legacy, ok := dollDecode(legacyCode)
+	if !ok || legacy.Shape != 0 {
+		t.Fatalf("legacy decode = %+v, ok=%v", legacy, ok)
+	}
+	res := doll(dollTestInput(nil, user, "#捏人", "导入 "+legacyCode))
+	raw := dollTestRaw(t, res)
+	u := mustDollStore(t, raw).Users[dollUserKey(user)]
+	if u.Draft != legacyCode || u.Current != "" || len(res.PNG) == 0 {
+		t.Fatalf("legacy import state = %+v", u)
+	}
+
+	want := legacy
+	want.Shape, want.Face = 4, 4
+	res = doll(dollTestInput(raw, user, "#捏人", "脸型 瓜子脸 表情 困倦"))
+	raw = dollTestRaw(t, res)
+	u = mustDollStore(t, raw).Users[dollUserKey(user)]
+	wantCode := dollEncode(want)
+	if u.Draft != wantCode || !strings.HasPrefix(u.Draft, "D2-") || len(u.Draft) != 16 {
+		t.Fatalf("D2 draft = %q, want %q", u.Draft, wantCode)
+	}
+	if got, ok := dollDecode(u.Draft); !ok || got != want {
+		t.Fatalf("D2 decode = %+v, ok=%v, want %+v", got, ok, want)
+	}
+	if u.Current != "" || u.Slots[0] != "" || u.Slots[1] != "" {
+		t.Fatalf("edit changed current or slots: %+v", u)
+	}
+
+	res = doll(dollTestInput(raw, user, "#捏人", "服装=骑士甲"))
+	raw = dollTestRaw(t, res)
+	u = mustDollStore(t, raw).Users[dollUserKey(user)]
+	clothes, ok := dollDecode(u.Draft)
+	if !ok || clothes.Shape != 4 || clothes.Face != 4 || clothes.Outfit != 3 {
+		t.Fatalf("outfit edit changed shape/face: %+v, ok=%v", clothes, ok)
+	}
+	want.Outfit = 3
+	wantCode = dollEncode(want)
+
+	res = doll(dollTestInput(raw, user, "#捏人", "使用"))
+	raw = dollTestRaw(t, res)
+	u = mustDollStore(t, raw).Users[dollUserKey(user)]
+	if u.Current != wantCode || u.Slots[1] != "" {
+		t.Fatalf("use state = %+v", u)
+	}
+	res = doll(dollTestInput(raw, user, "#捏人", "保存 2"))
+	raw = dollTestRaw(t, res)
+	u = mustDollStore(t, raw).Users[dollUserKey(user)]
+	if u.Current != wantCode || u.Slots[1] != wantCode {
+		t.Fatalf("save slot 2 state = %+v", u)
+	}
+
+	res = doll(dollTestInput(raw, user, "#捏人", "脸型=团子脸"))
+	raw = dollTestRaw(t, res)
+	u = mustDollStore(t, raw).Users[dollUserKey(user)]
+	d1Spec := want
+	d1Spec.Shape = 0
+	if u.Draft != dollEncode(d1Spec) || !strings.HasPrefix(u.Draft, "D1-") {
+		t.Fatalf("shape zero draft = %q, want D1 %q", u.Draft, dollEncode(d1Spec))
+	}
+	if u.Current != wantCode || u.Slots[1] != wantCode {
+		t.Fatalf("draft edit changed current or slot: %+v", u)
+	}
+
+	res = doll(dollTestInput(raw, user, "#捏人", "切换 2"))
+	raw = dollTestRaw(t, res)
+	u = mustDollStore(t, raw).Users[dollUserKey(user)]
+	if u.Draft != wantCode || u.Current != wantCode || u.Slots[1] != wantCode {
+		t.Fatalf("switch slot 2 state = %+v", u)
+	}
+	if got, ok := dollCurrent(raw, user); !ok || got != want {
+		t.Fatalf("current after switch = %+v, ok=%v", got, ok)
+	}
+
+	res = doll(dollTestInput(raw, user, "#捏人", "导入 "+legacyCode))
+	raw = dollTestRaw(t, res)
+	u = mustDollStore(t, raw).Users[dollUserKey(user)]
+	if u.Draft != legacyCode || u.Current != wantCode {
+		t.Fatalf("legacy re-import state = %+v", u)
+	}
+
+	res = doll(dollTestInput(raw, user, "#捏人", "导入 "+wantCode))
+	raw = dollTestRaw(t, res)
+	u = mustDollStore(t, raw).Users[dollUserKey(user)]
+	if u.Draft != wantCode || u.Current != wantCode {
+		t.Fatalf("D2 import state = %+v", u)
+	}
+	if got, ok := dollDecode(u.Draft); !ok || got.Shape != 4 || got.Face != 4 {
+		t.Fatalf("D2 import lost shape/face: %+v, ok=%v", got, ok)
+	}
+	res = doll(dollTestInput(raw, user, "#捏人", "保存 1"))
+	raw = dollTestRaw(t, res)
+	u = mustDollStore(t, raw).Users[dollUserKey(user)]
+	if u.Draft != wantCode || u.Current != wantCode || u.Slots[0] != wantCode {
+		t.Fatalf("D2 save slot 1 state = %+v", u)
+	}
+	res = doll(dollTestInput(raw, user, "#捏人", "切换 1"))
+	raw = dollTestRaw(t, res)
+	u = mustDollStore(t, raw).Users[dollUserKey(user)]
+	if u.Draft != wantCode || u.Current != wantCode || u.Slots[0] != wantCode {
+		t.Fatalf("D2 switch slot 1 state = %+v", u)
+	}
+	if got, ok := dollCurrent(raw, user); !ok || got != want {
+		t.Fatalf("D2 current after switch = %+v, ok=%v", got, ok)
+	}
+}
+
 func TestDollCapacityRejectsNewAndKeepsOld(t *testing.T) {
 	baseCode := dollEncode(dollSpec{})
 	baseState := dollUserState{
@@ -466,7 +614,10 @@ func TestDollCapacityRejectsNewAndKeepsOld(t *testing.T) {
 	commands := []struct{ command, args string }{
 		{"#捏人", ""},
 		{"#捏人", "性别=女 场景=雪港"},
+		{"#捏人", "脸型=鹅蛋脸"},
 		{"#捏人", "随机"},
+		{"#捏人", "猫糖"},
+		{"#捏人", "奶樱"},
 		{"#捏人", "使用"},
 		{"#捏人", "保存 1"},
 		{"#捏人", "切换 1"},
@@ -490,7 +641,7 @@ func TestDollCapacityRejectsNewAndKeepsOld(t *testing.T) {
 	if _, ok := storedFull.Users[dollUserKey(blocked)]; ok {
 		t.Fatal("blocked user exists in full store")
 	}
-	for _, args := range []string{"选项", "帮助"} {
+	for _, args := range []string{"选项", "帮助", "星屑"} {
 		got := doll(dollTestInput(rawFull, blocked, "#捏人", args))
 		if got.Text == "" || got.Text == dollFullText || len(got.Text) > arcadeMaxOutputBytes {
 			t.Fatalf("read-only %s failed at capacity: %+v", args, got)

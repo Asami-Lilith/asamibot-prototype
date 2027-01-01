@@ -10,10 +10,10 @@ func dollBodyRace(c *harborCanvas, d dollSpec, bp dollBodyPal, skin dollHeadPal,
 		dollBodyLineM(m, c.w, c.h, 21, 79, 24, 74, 3)
 		tp := dollBodyPal{
 			dollHeadColor(0xD6A078), dollHeadColor(0xF2C9A3), dollHeadColor(0x9B6A58),
-			dollHeadInk, bp.trim, bp.accent,
+			dollBodyInk, bp.trim, bp.accent,
 		}
 		if d.Color == 1 || d.Color == 9 {
-			tp = dollBodyPal{dollHeadColor(0xC8BED9), dollHeadColor(0xF3ECF7), dollHeadColor(0x80759B), dollHeadInk, bp.trim, bp.accent}
+			tp = dollBodyPal{dollHeadColor(0xC8BED9), dollHeadColor(0xF3ECF7), dollHeadColor(0x80759B), dollBodyInk, bp.trim, bp.accent}
 		}
 		dollBodyShape(c, m, tp, true, false)
 		c.rect(20, 82, 4, 2, bp.trim)
@@ -23,7 +23,7 @@ func dollBodyRace(c *harborCanvas, d dollSpec, bp dollBodyPal, skin dollHeadPal,
 	case 2: // Moon rabbit: round powder-puff tail.
 		m := dollBodyMask(c.w, c.h)
 		dollBodyEllipseM(m, c.w, c.h, 31, 83, 5, 5)
-		tp := dollBodyPal{dollHeadWhite, dollHeadColor(0xFFF8EE), dollHeadColor(0xD8D0E1), dollHeadInk, bp.trim, bp.accent}
+		tp := dollBodyPal{dollHeadWhite, dollHeadColor(0xFFF8EE), dollHeadColor(0xD8D0E1), dollBodyInk, bp.trim, bp.accent}
 		dollBodyShape(c, m, tp, true, false)
 		c.set(30, 81, dollHeadRim)
 		c.set(29, 83, dollHeadWhite)
@@ -34,7 +34,7 @@ func dollBodyRace(c *harborCanvas, d dollSpec, bp dollBodyPal, skin dollHeadPal,
 		dollBodyLineM(m, c.w, c.h, 28, 91, 23, 97, 3)
 		dollBodyLineM(m, c.w, c.h, 28, 91, 25, 88, 3)
 		dollBodyLineM(m, c.w, c.h, 24, 95, 20, 93, 2)
-		p := dollBodyPal{bp.shadow, bp.light, bp.deep, dollHeadInk, bp.trim, bp.light}
+		p := dollBodyPal{bp.shadow, bp.light, bp.deep, dollBodyInk, bp.trim, bp.light}
 		dollBodyShape(c, m, p, true, false)
 		c.line(29, 90, 24, 94, bp.trim)
 		c.line(30, 91, 26, 95, bp.light)
@@ -44,7 +44,7 @@ func dollBodyRace(c *harborCanvas, d dollSpec, bp dollBodyPal, skin dollHeadPal,
 		dollBodyLineM(m, c.w, c.h, 27, 95, 17, 93, 8)
 		dollBodyLineM(m, c.w, c.h, 17, 93, 13, 84, 6)
 		dollBodyLineM(m, c.w, c.h, 13, 84, 17, 78, 3)
-		p := dollBodyPal{bp.base, bp.light, bp.shadow, dollHeadInk, bp.trim, bp.accent}
+		p := dollBodyPal{bp.base, bp.light, bp.shadow, dollBodyInk, bp.trim, bp.accent}
 		dollBodyShape(c, m, p, true, true)
 		for i := 0; i < 6; i++ {
 			x := 35 - i*4
@@ -60,41 +60,49 @@ func dollBodyRace(c *harborCanvas, d dollSpec, bp dollBodyPal, skin dollHeadPal,
 }
 
 func dollBodyLegs(c *harborCanvas, d dollSpec, bp dollBodyPal, skin dollHeadPal, build int) {
-	// Three builds change the stance width while the boot soles stay on y=120.
+	// Soft capsule legs, short frilled socks and round-toe shoes stay on y=120.
 	spread := []int{0, -1, 1}[dollHeadIndex(build, 3)]
-	thick := []int{8, 6, 10}[dollHeadIndex(build, 3)]
+	thick := []int{9, 7, 11}[dollHeadIndex(build, 3)]
 	lm, rm := dollBodyMask(c.w, c.h), dollBodyMask(c.w, c.h)
 	lc, rc := 41-spread, 55+spread
-	dollBodyLineM(lm, c.w, c.h, lc, 84, lc-2, 100, thick)
-	dollBodyLineM(lm, c.w, c.h, lc-2, 100, lc-3, 117, thick-1)
-	dollBodyLineM(rm, c.w, c.h, rc, 84, rc+2, 100, thick)
-	dollBodyLineM(rm, c.w, c.h, rc+2, 100, rc+3, 117, thick-1)
-	cloth := dollBodyPal{bp.shadow, bp.light, bp.deep, dollHeadInk, bp.trim, bp.accent}
-	if d.Outfit == 3 {
-		cloth = dollBodyPal{bp.light, dollHeadColor(0xF8E9D6), bp.base, dollHeadInk, bp.trim, bp.accent}
-	}
-	dollBodyShape(c, lm, cloth, true, true)
-	dollBodyShape(c, rm, cloth, true, true)
-	// Boots have a raised toe, heel shadow, sole ink and a bright metal buckle.
-	for side, cx := range []int{lc - 3, rc + 3} {
-		bm := dollBodyMask(c.w, c.h)
-		dollBodyRectM(bm, c.w, c.h, cx-3-side, 111, 7+side, 8)
-		dollBodyEllipseM(bm, c.w, c.h, cx+side, 117, 6+side, 3)
-		if d.Outfit == 4 {
-			dollBodyRectM(bm, c.w, c.h, cx-4, 114, 9, 6)
+	dollBodyEllipseM(lm, c.w, c.h, lc, 90, 5, 5)
+	dollBodyLineM(lm, c.w, c.h, lc, 90, lc-1, 102, thick)
+	dollBodyLineM(lm, c.w, c.h, lc-1, 102, lc-2, 113, thick-2)
+	dollBodyEllipseM(rm, c.w, c.h, rc, 90, 5, 5)
+	dollBodyLineM(rm, c.w, c.h, rc, 90, rc+1, 102, thick)
+	dollBodyLineM(rm, c.w, c.h, rc+1, 102, rc+2, 113, thick-2)
+	skinPal := dollBodySkinPal(skin)
+	dollBodyShape(c, lm, skinPal, true, true)
+	dollBodyShape(c, rm, skinPal, true, true)
+	for _, leg := range []struct {
+		cx   int
+		side int
+	}{{lc - 2, -1}, {rc + 2, 1}} {
+		sm := dollBodyMask(c.w, c.h)
+		dollBodyEllipseM(sm, c.w, c.h, leg.cx, 108, 4, 6)
+		dollBodyRectM(sm, c.w, c.h, leg.cx-3, 107, 7, 8)
+		sock := dollBodyPal{dollBodyCream, dollBodyCreamHi, dollBodyCreamShade, dollBodyInk, bp.trim, bp.accent}
+		dollBodyShape(c, sm, sock, leg.side < 0, leg.side > 0)
+		c.rect(leg.cx-3, 108, 7, 1, bp.base)
+		c.rect(leg.cx-3, 111, 7, 1, bp.light)
+		for x := leg.cx - 3; x <= leg.cx+3; x += 2 {
+			c.set(x, 113, dollBodyCreamHi)
+			c.set(x+1, 114, bp.shadow)
 		}
-		ep := dollBodyPal{bp.deep, bp.base, dollHeadColor(0x17162A), dollHeadInk, bp.trim, bp.accent}
-		dollBodyShape(c, bm, ep, true, true)
-		c.rect(cx-2, 117, 5, 1, bp.trim)
-		c.set(cx-1, 117, bp.accent)
-		c.set(cx+3, 113, bp.base)
-		c.set(cx-3, 114, bp.base)
-		c.rect(cx-2, 115, 5, 1, bp.shadow)
+		dollBodyBow(c, leg.cx+leg.side*4, 107, 6, 4, bp.base, bp.light, bp.shadow, false)
 	}
-	// A skin gap above the boots keeps hose, greave and ankle silhouettes readable.
-	if d.Outfit == 3 {
-		dollBodyRectM(lm, c.w, c.h, lc-2, 104, 3, 3)
-		dollBodyRectM(rm, c.w, c.h, rc+2, 104, 3, 3)
+	for side, cx := range []int{lc - 2, rc + 2} {
+		bm := dollBodyMask(c.w, c.h)
+		dollBodyRectM(bm, c.w, c.h, cx-4+side, 113, 9-side, 5)
+		dollBodyEllipseM(bm, c.w, c.h, cx+side, 117, 6, 3)
+		ep := dollBodyPal{bp.shadow, bp.base, bp.deep, dollBodyInk, bp.trim, bp.accent}
+		dollBodyShape(c, bm, ep, true, true)
+		c.set(cx-2, 116, bp.light)
+		c.set(cx-3, 117, bp.light)
+		c.rect(cx-3+side, 114, 7, 1, bp.base)
+		c.set(cx+side*2, 114, bp.trim)
+		c.set(cx+side*2, 115, bp.accent)
+		c.rect(cx-3+side, 118, 7, 1, bp.deep)
 	}
 	_ = skin
 }
@@ -121,13 +129,13 @@ func dollBodyTorsoMask(c *harborCanvas, build int) []bool {
 
 func dollBodyTorso(c *harborCanvas, d dollSpec, bp dollBodyPal, skin dollHeadPal, build int) {
 	m := dollBodyTorsoMask(c, build)
-	p := dollBodyPal{bp.base, bp.light, bp.shadow, dollHeadInk, bp.trim, bp.accent}
+	p := dollBodyPal{bp.base, bp.light, bp.shadow, dollBodyInk, bp.trim, bp.accent}
 	dollBodyShape(c, m, p, true, true)
 	// Neck is deliberately last so the head's front edge sits cleanly on y49..50.
 	nm := dollBodyMask(c.w, c.h)
 	dollBodyRectM(nm, c.w, c.h, 43, 49, 10, 8)
 	dollBodyShape(c, nm, dollBodySkinPal(skin), true, true)
-	c.rect(43, 54, 10, 1, dollHeadInk)
+	c.rect(43, 54, 10, 1, dollBodyInk)
 	c.rect(44, 55, 8, 2, skin.base)
 	// Waist seam and directional fold anchor the JRPG silhouette.
 	c.line(39, 77, 57, 77, bp.deep)
@@ -135,6 +143,16 @@ func dollBodyTorso(c *harborCanvas, d dollSpec, bp dollBodyPal, skin dollHeadPal
 	c.set(41, 61, bp.light)
 	c.set(42, 64, bp.light)
 	c.set(54, 67, bp.shadow)
+	// Puffed bloomer panels soften the hip seam under short skirts and rompers.
+	bh := dollBodyMask(c.w, c.h)
+	dollBodyEllipseM(bh, c.w, c.h, 40, 85, 7, 5)
+	dollBodyEllipseM(bh, c.w, c.h, 56, 85, 7, 5)
+	dollBodyShape(c, bh, dollBodyPal{dollBodyCream, dollBodyCreamHi, bp.shadow, dollBodyInk, bp.trim, bp.accent}, true, true)
+	c.line(48, 81, 48, 88, dollBodyInk)
+	c.rect(34, 88, 13, 1, bp.base)
+	c.rect(49, 88, 13, 1, bp.base)
+	c.set(36, 87, dollBodyCreamHi)
+	c.set(59, 87, dollBodyCreamHi)
 	_ = build
 }
 
@@ -162,23 +180,31 @@ func dollBodySleeves(c *harborCanvas, d dollSpec, bp dollBodyPal, skin dollHeadP
 	}
 	for i, path := range paths {
 		m := dollBodyMask(c.w, c.h)
-		dollBodyLineM(m, c.w, c.h, path[0][0], path[0][1], path[0][2], path[0][3], 8)
-		dollBodyLineM(m, c.w, c.h, path[1][0], path[1][1], path[1][2], path[1][3], 7)
-		p := dollBodyPal{bp.base, bp.light, bp.shadow, dollHeadInk, bp.trim, bp.accent}
+		dollBodyEllipseM(m, c.w, c.h, path[0][0], path[0][1], 6, 5)
+		dollBodyLineM(m, c.w, c.h, path[0][0], path[0][1], path[0][2], path[0][3], 7)
+		dollBodyLineM(m, c.w, c.h, path[1][0], path[1][1], path[1][2], path[1][3], 6)
+		dollBodyEllipseM(m, c.w, c.h, path[1][2], path[1][3], 4, 3)
+		p := dollBodyPal{bp.base, bp.light, bp.shadow, dollBodyInk, bp.trim, bp.accent}
 		if d.Outfit == 3 {
-			p = dollBodyPal{bp.light, dollHeadColor(0xFFF0DC), bp.base, dollHeadInk, bp.trim, bp.accent}
+			p = dollBodyPal{bp.light, dollHeadColor(0xFFF0DC), bp.base, dollBodyInk, bp.trim, bp.accent}
 		} else if d.Outfit == 4 || d.Outfit == 6 {
 			p.base, p.light = bp.shadow, bp.base
 		} else if d.Outfit == 2 {
 			p.base = bp.shadow
 		}
 		dollBodyShape(c, m, p, i == 0, i == 1)
-		// Cuffs preserve sleeve volume and make hand anchor pixels obvious.
+		// Lace cuffs preserve sleeve volume and make hand anchor pixels obvious.
 		x1, y1 := path[1][2], path[1][3]
-		c.rect(x1-3, y1-1, 6, 3, bp.trim)
-		c.rect(x1-2, y1, 4, 1, bp.accent)
-		c.set(x1-3, y1+2, dollHeadInk)
-		c.set(x1+2, y1+2, dollHeadInk)
+		c.rect(x1-3, y1-1, 7, 3, dollBodyInk)
+		c.rect(x1-2, y1, 5, 1, bp.trim)
+		c.set(x1-2, y1-1, dollBodyCreamHi)
+		c.set(x1+2, y1+1, bp.accent)
+		c.set(x1-4, y1+1, dollBodyInk)
+		c.set(x1+3, y1+1, dollBodyInk)
+		if i == 0 {
+			c.set(path[0][0], path[0][1]-3, bp.light)
+			c.set(path[0][0]+2, path[0][1]-2, bp.light)
+		}
 	}
 	_ = skin
 }
@@ -209,9 +235,9 @@ func dollBodyHands(c *harborCanvas, d dollSpec, bp dollBodyPal, skin dollHeadPal
 		c.set(h[0]+1, h[1]+1, skin.shadow)
 		if d.Pose == 1 && i == 1 {
 			// Open waving palm and four short fingers.
-			c.set(h[0]-2, h[1]-4, dollHeadInk)
-			c.set(h[0], h[1]-5, dollHeadInk)
-			c.set(h[0]+2, h[1]-4, dollHeadInk)
+			c.set(h[0]-2, h[1]-4, dollBodyInk)
+			c.set(h[0], h[1]-5, dollBodyInk)
+			c.set(h[0]+2, h[1]-4, dollBodyInk)
 			c.set(h[0]+2, h[1]-2, skin.light)
 		}
 	}

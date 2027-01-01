@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"image/color"
 	"strings"
 	"testing"
 	"time"
@@ -174,6 +175,35 @@ func TestDollLinkHarborIdentityCardIsolation(t *testing.T) {
 	}
 	if orig := dollLinkHandle(t, db, nil, bot, chat, user, "", "#身份卡"); !bytes.Equal(orig.PNG, card.PNG) {
 		t.Fatal("other group's doll leaked across groups")
+	}
+}
+
+func TestDollLinkCottonSpriteBlit(t *testing.T) {
+	d := dollLinkSpecA()
+	const x, y, w, h = 7, 5, 60, 72
+	got := newHarborCanvas(74, 82, color.RGBA{})
+	if !harborDollBlit(got, dollEncode(d), x, y, w, h) {
+		t.Fatal("cotton sprite blit failed")
+	}
+	want := newHarborCanvas(74, 82, color.RGBA{})
+	sp := cottonSprite2x(d)
+	if sp == nil {
+		t.Fatal("cottonSprite2x returned nil")
+	}
+	for dy := 0; dy < h; dy++ {
+		sy := dy * sp.h / h
+		for dx := 0; dx < w; dx++ {
+			sx := dx * sp.w / w
+			co := sp.px[sy*sp.w+sx]
+			if co.A != 0 {
+				want.set(x+dx, y+dy, co)
+			}
+		}
+	}
+	for i := range got.px {
+		if got.px[i] != want.px[i] {
+			t.Fatalf("blit mismatch at (%d,%d): got %v want %v", i%got.w, i/got.w, got.px[i], want.px[i])
+		}
 	}
 }
 

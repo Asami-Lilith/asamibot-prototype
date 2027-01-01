@@ -25,44 +25,58 @@ type dollBodyPal struct {
 	base, light, shadow, deep, trim, accent color.RGBA
 }
 
+var (
+	dollBodyInk        = dollHeadColor(0x5B3E58)
+	dollBodyCream      = dollHeadColor(0xFFF4E2)
+	dollBodyCreamHi    = dollHeadColor(0xFFFBF2)
+	dollBodyCreamShade = dollHeadColor(0xE8D0D0)
+	dollBodySakura     = dollHeadColor(0xF5A6BC)
+	dollBodySakuraHi   = dollHeadColor(0xFFD4E0)
+	dollBodySakuraDeep = dollHeadColor(0xC86D8D)
+	dollBodyMint       = dollHeadColor(0xA6DDD0)
+	dollBodyMintHi     = dollHeadColor(0xDDF5EC)
+	dollBodyMintShade  = dollHeadColor(0x6CA59C)
+	dollBodyGrape      = dollHeadColor(0x8B6A99)
+	dollBodyGrapeHi    = dollHeadColor(0xCBB4D8)
+	dollBodyGrapeShade = dollHeadColor(0x5D456D)
+	dollBodyGold       = dollHeadColor(0xE9BA72)
+	dollBodyGoldHi     = dollHeadColor(0xFFE5AA)
+)
+
 var dollBodyDyes = [8]dollBodyPal{
-	{dollHeadColor(0x2C466F), dollHeadColor(0x5679AD), dollHeadColor(0x1D2D4F), dollHeadColor(0x24213A), dollHeadColor(0xE0B76A), dollHeadColor(0xF2D9A0)},
-	{dollHeadColor(0xB43D55), dollHeadColor(0xF1757B), dollHeadColor(0x75253F), dollHeadColor(0x24213A), dollHeadColor(0xF0C772), dollHeadColor(0xFFE3A6)},
-	{dollHeadColor(0x24847C), dollHeadColor(0x64C4B2), dollHeadColor(0x165259), dollHeadColor(0x24213A), dollHeadColor(0xE6C777), dollHeadColor(0xFFF0B5)},
-	{dollHeadColor(0x74528E), dollHeadColor(0xB38DC5), dollHeadColor(0x493261), dollHeadColor(0x24213A), dollHeadColor(0xE5BC79), dollHeadColor(0xF5D9B4)},
-	{dollHeadColor(0xDAD5DD), dollHeadColor(0xFFF7EE), dollHeadColor(0x9790AA), dollHeadColor(0x24213A), dollHeadColor(0xD7A75D), dollHeadColor(0xFFF0C6)},
-	{dollHeadColor(0xB97B4C), dollHeadColor(0xE9B47D), dollHeadColor(0x7B4B34), dollHeadColor(0x24213A), dollHeadColor(0x78B6A4), dollHeadColor(0xF6D598)},
-	{dollHeadColor(0x32303C), dollHeadColor(0x615A72), dollHeadColor(0x1D1C28), dollHeadColor(0x24213A), dollHeadColor(0xD6AF68), dollHeadColor(0x9E6D91)},
-	{dollHeadColor(0xB95777), dollHeadColor(0xEE8CA4), dollHeadColor(0x792F57), dollHeadColor(0x24213A), dollHeadColor(0xF2D2A2), dollHeadColor(0xFFE9C4)},
+	{dollHeadColor(0x8ECFBF), dollHeadColor(0xC8EFE4), dollHeadColor(0x5D9B94), dollBodyInk, dollBodyGold, dollBodySakuraHi},
+	{dollHeadColor(0xE890A8), dollHeadColor(0xFFC6D4), dollHeadColor(0xA75F80), dollBodyInk, dollBodyGoldHi, dollBodyMintHi},
+	{dollHeadColor(0x75BDB4), dollHeadColor(0xB6E9DF), dollHeadColor(0x477E84), dollBodyInk, dollBodyCream, dollBodySakuraHi},
+	{dollHeadColor(0xAE8BC6), dollHeadColor(0xDFC9EE), dollHeadColor(0x72598E), dollBodyInk, dollBodyGold, dollBodyMintHi},
+	{dollHeadColor(0xD6C7DC), dollHeadColor(0xF6EFF8), dollHeadColor(0x9686AA), dollBodyInk, dollBodyGold, dollBodySakuraHi},
+	{dollHeadColor(0xDDA77F), dollHeadColor(0xF5CCAF), dollHeadColor(0x956C66), dollBodyInk, dollBodyGold, dollBodyMintHi},
+	{dollHeadColor(0x806A92), dollHeadColor(0xBCA7D0), dollHeadColor(0x59416A), dollBodyInk, dollBodyCream, dollBodySakuraHi},
+	{dollHeadColor(0xD27A9A), dollHeadColor(0xF6B1C8), dollHeadColor(0x874C78), dollBodyInk, dollBodyGoldHi, dollBodyMintHi},
 }
 
 func dollBodyPalette(d dollSpec) dollBodyPal {
 	p := dollBodyDyes[dollHeadIndex(d.Dye, len(dollBodyDyes))]
-	shift := []color.RGBA{
-		p.base, p.light, p.shadow, p.deep, p.trim, p.accent,
-	}
+	shift := p
 	switch d.Outfit {
 	case 0:
-		shift[5] = dollHeadColor(0xF4E8D8)
+		shift.accent = dollBodySakuraHi
 	case 1:
-		shift[5] = dollHeadColor(0xFFF6E8)
+		shift.accent = dollBodyMintHi
 	case 2:
-		shift[0], shift[2] = shift[3], shift[0]
-		shift[1] = p.light
-		shift[5] = dollHeadColor(0xD9B9F0)
+		shift.accent = dollBodySakuraHi
 	case 3:
-		shift[1] = dollHeadColor(0xF5E5D1)
-		shift[5] = dollHeadColor(0x9A94A8)
+		shift.accent = dollBodySakuraHi
 	case 4:
-		shift[5] = dollHeadColor(0xFFF3DF)
+		shift.accent = dollBodyCreamHi
 	case 5:
-		shift[5] = dollHeadColor(0x6E7486)
+		shift.accent = dollBodyGoldHi
 	case 6:
-		shift[5] = dollHeadColor(0xFFF0E6)
+		shift.accent = dollBodyCreamHi
 	case 7:
-		shift[5] = dollHeadColor(0x9A7B56)
+		shift.accent = dollBodyGoldHi
 	}
-	return dollBodyPal{shift[0], shift[1], shift[2], shift[3], shift[4], shift[5]}
+	shift.deep = dollBodyInk
+	return shift
 }
 
 func dollBodySkinPal(skin dollHeadPal) dollBodyPal {
@@ -169,7 +183,7 @@ func dollBodyShape(c *harborCanvas, m []bool, p dollBodyPal, lightFromLeft, shad
 			}
 			if x == 0 || y == 0 || x == w-1 || y == h-1 ||
 				!m[y*w+x-1] || !m[y*w+x+1] || !m[(y-1)*w+x] || !m[(y+1)*w+x] {
-				c.px[y*w+x] = dollHeadInk
+				c.px[y*w+x] = dollBodyInk
 			}
 		}
 	}
@@ -181,4 +195,56 @@ func dollBodyIntersectPaint(c *harborCanvas, a, b []bool, co color.RGBA) {
 			c.px[i] = co
 		}
 	}
+}
+
+func dollBodyBow(c *harborCanvas, cx, cy, width, height int, base, hi, shade color.RGBA, tails bool) {
+	if tails {
+		tm := dollBodyMask(c.w, c.h)
+		dollBodyLineM(tm, c.w, c.h, cx-1, cy+1, cx-4, cy+7, 3)
+		dollBodyLineM(tm, c.w, c.h, cx+1, cy+1, cx+4, cy+7, 3)
+		dollBodyShape(c, tm, dollBodyPal{base, hi, shade, dollBodyInk, hi, base}, true, true)
+	}
+	m := dollBodyMask(c.w, c.h)
+	half := max(1, width/4)
+	ry := max(1, height/2)
+	dollBodyEllipseM(m, c.w, c.h, cx-half, cy, half, ry)
+	dollBodyEllipseM(m, c.w, c.h, cx+half, cy, half, ry)
+	dollBodyRectM(m, c.w, c.h, cx-2, cy-1, 5, 3)
+	dollBodyShape(c, m, dollBodyPal{base, hi, shade, dollBodyInk, hi, base}, true, true)
+	c.rect(cx-2, cy-2, 5, 5, dollBodyInk)
+	c.rect(cx-1, cy-1, 3, 3, base)
+	c.set(cx-1, cy-1, hi)
+	c.set(cx+1, cy+1, shade)
+	c.set(cx-half-1, cy, hi)
+	c.set(cx+half+1, cy+1, shade)
+}
+
+func dollBodyLaceHem(c *harborCanvas, x0, x1, y int, base, hi color.RGBA) {
+	c.rect(x0, y, x1-x0+1, 1, base)
+	for x := x0; x <= x1; x++ {
+		switch (x - x0) % 4 {
+		case 1, 3:
+			c.set(x, y+1, hi)
+		case 0, 2:
+			c.set(x, y, hi)
+		}
+	}
+}
+
+func dollBodyStarBag(c *harborCanvas, x, y, strapX, strapY int, base, hi, shade color.RGBA) {
+	sm := dollBodyMask(c.w, c.h)
+	dollBodyLineM(sm, c.w, c.h, strapX, strapY, x, y-5, 2)
+	dollBodyShape(c, sm, dollBodyPal{dollBodyGold, dollBodyGoldHi, dollBodySakuraDeep, dollBodyInk, dollBodyGoldHi, dollBodyCream}, true, true)
+	bm := dollBodyMask(c.w, c.h)
+	dollBodyEllipseM(bm, c.w, c.h, x, y, 5, 4)
+	dollBodyEllipseM(bm, c.w, c.h, x, y, 3, 6)
+	dollBodyShape(c, bm, dollBodyPal{base, hi, shade, dollBodyInk, hi, base}, true, true)
+	c.set(x, y-3, dollBodyCreamHi)
+	c.set(x-1, y-2, dollBodyCreamHi)
+	c.set(x, y-2, dollBodyGold)
+	c.set(x+1, y-2, dollBodyCreamHi)
+	c.set(x, y-1, dollBodyGoldHi)
+	c.set(x, y+1, dollBodyGold)
+	c.rect(x-2, y+3, 5, 1, shade)
+	c.set(x, y+2, dollBodyGoldHi)
 }

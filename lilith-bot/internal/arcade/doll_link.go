@@ -50,7 +50,7 @@ func dollSnapshot(in Input) string {
 	return dollEncode(d)
 }
 
-// harborDollBlit fits a transparent 96x128 doll sprite into an existing card
+// harborDollBlit fits the transparent cotton sprite into an existing card
 // rectangle using nearest-neighbor sampling so every source pixel stays crisp.
 func harborDollBlit(c *harborCanvas, code string, x, y, w, h int) bool {
 	if c == nil || code == "" || w <= 0 || h <= 0 {
@@ -60,7 +60,7 @@ func harborDollBlit(c *harborCanvas, code string, x, y, w, h int) bool {
 	if !ok {
 		return false
 	}
-	sp := dollSprite(d)
+	sp := cottonSprite2x(d)
 	if sp == nil || sp.w <= 0 || sp.h <= 0 {
 		return false
 	}

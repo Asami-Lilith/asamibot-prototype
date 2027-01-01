@@ -10,23 +10,463 @@ const (
 	dollSheetH     = 128
 	dollSheetScale = 4
 	dollSheetHor   = 82
+
+	dollSheetHeadScale  = 1.30
+	dollSheetHeadSrcY   = 24.0
+	dollSheetHeadDstY   = 30.0
+	dollSheetHeadCenter = 48.0
+	dollSheetHeadBand   = 24.0
+	dollSheetOuterMinX  = 2
+	dollSheetOuterMaxX  = 93
+	dollSheetOuterHairY = 67
+	dollSheetBodySrcTop = 49.0
+	dollSheetBodySrcBot = 120.0
+	dollSheetBodyDstTop = 62.0
+	dollSheetBodyDstBot = 117.0
+	dollSheetBodyScaleX = 0.90
 )
 
-// dollSprite layers back hair, body with prop, then front head on 96x128.
-func dollSprite(d dollSpec) *harborCanvas {
+var (
+	dollSheetCream  = color.RGBA{R: 0xFF, G: 0xF7, B: 0xEC, A: 0xFF}
+	dollSheetSakura = color.RGBA{R: 0xFF, G: 0xC1, B: 0xD8, A: 0xFF}
+	dollSheetMint   = color.RGBA{R: 0xBD, G: 0xEA, B: 0xDB, A: 0xFF}
+	dollSheetCocoa  = color.RGBA{R: 0x58, G: 0x3E, B: 0x59, A: 0xFF}
+	dollSheetLilac  = color.RGBA{R: 0xD9, G: 0xC5, B: 0xEF, A: 0xFF}
+	dollSheetHoney  = color.RGBA{R: 0xFF, G: 0xE4, B: 0x98, A: 0xFF}
+)
+
+type dollSheetLayerSet struct {
+	Back *harborCanvas
+	Body *harborCanvas
+	Head *harborCanvas
+}
+
+const (
+	dollSheetRoleBack = iota
+	dollSheetRoleBody
+	dollSheetRoleHead
+)
+
+// dollSheetLayers renders three transparent layers and fits them into the
+// large-head, two-head-tall "砂糖星屑" sticker silhouette.
+func dollSheetLayers(d dollSpec) dollSheetLayerSet {
 	d = dollNormalize(d)
-	c := newHarborCanvas(dollSheetW, dollSheetH, color.RGBA{})
-	dollHead(c, d, true)
-	dollBody(c, d)
-	dollHead(c, d, false)
-	return c
+	back := newHarborCanvas(dollSheetW, dollSheetH, color.RGBA{})
+	dollHead(back, d, true)
+	body := newHarborCanvas(dollSheetW, dollSheetH, color.RGBA{})
+	dollBody(body, d)
+	head := newHarborCanvas(dollSheetW, dollSheetH, color.RGBA{})
+	dollHead(head, d, false)
+
+	out := dollSheetLayerSet{
+		Back: dollSheetFitBack(back),
+		Body: dollSheetFitBody(body),
+		Head: dollSheetFitHead(head),
+	}
+	dollSheetDressHead(out.Head, d)
+	dollSheetDressBody(out.Body, d)
+	return out
+}
+
+func dollSheetFitHead(src *harborCanvas) *harborCanvas {
+	out := newHarborCanvas(dollSheetW, dollSheetH, color.RGBA{})
+	for y := 0; y < dollSheetH; y++ {
+		sy := int(math.Round(dollSheetHeadSrcY + (float64(y)-dollSheetHeadDstY)/dollSheetHeadScale))
+		for x := 0; x < dollSheetW; x++ {
+			sx := int(math.Round(dollSheetHeadSourceX(x)))
+			if sx < 0 || sy < 0 || sx >= src.w || sy >= src.h {
+				continue
+			}
+			co := src.px[sy*src.w+sx]
+			if co.A != 0 {
+				out.px[y*out.w+x] = dollSheetSugarColor(co, dollSheetRoleHead)
+			}
+		}
+	}
+	return out
+}
+
+func dollSheetFitBack(src *harborCanvas) *harborCanvas {
+	out := newHarborCanvas(dollSheetW, dollSheetH, color.RGBA{})
+	for y := 0; y < dollSheetH; y++ {
+		mappedY := float64(y)
+		if y > 80 {
+			mappedY = 80 + (float64(y)-80)/0.52
+		}
+		sy := int(math.Round(dollSheetHeadSrcY + (mappedY-dollSheetHeadDstY)/dollSheetHeadScale))
+		for x := 0; x < dollSheetW; x++ {
+			sx := int(math.Round(dollSheetHeadSourceX(x)))
+			if sx < 0 || sy < 0 || sx >= src.w || sy >= src.h {
+				continue
+			}
+			co := src.px[sy*src.w+sx]
+			if co.A != 0 {
+				out.px[y*out.w+x] = dollSheetSugarColor(co, dollSheetRoleBack)
+			}
+		}
+	}
+	return out
+}
+
+// dollSheetHeadSourceX keeps the 1.30x centre band intact and monotonically
+// squeezes the tails beyond +/-24px into the safe x=2..93 range.
+func dollSheetHeadSourceX(dstX int) float64 {
+	dx := float64(dstX)
+	bandScale := dollSheetHeadBand * dollSheetHeadScale
+	if dx < dollSheetHeadCenter-bandScale {
+		srcBandMin := dollSheetHeadCenter - dollSheetHeadBand
+		leftReach := (dollSheetHeadCenter - bandScale) - float64(dollSheetOuterMinX)
+		return srcBandMin * (dx - float64(dollSheetOuterMinX)) / leftReach
+	}
+	if dx > dollSheetHeadCenter+bandScale {
+		srcBandMax := dollSheetHeadCenter + dollSheetHeadBand
+		rightReach := float64(dollSheetOuterMaxX) - (dollSheetHeadCenter + bandScale)
+		return srcBandMax + (dx-(dollSheetHeadCenter+bandScale))*
+			(float64(dollSheetW-1)-srcBandMax)/rightReach
+	}
+	return dollSheetHeadCenter + (dx-dollSheetHeadCenter)/dollSheetHeadScale
+}
+
+func dollSheetOuterLowerHair(x, y int) bool {
+	return y >= dollSheetOuterHairY && (float64(x) < dollSheetHeadCenter-dollSheetHeadBand ||
+		float64(x) > dollSheetHeadCenter+dollSheetHeadBand)
+}
+
+func dollSheetFitBody(src *harborCanvas) *harborCanvas {
+	out := newHarborCanvas(dollSheetW, dollSheetH, color.RGBA{})
+	for y := 0; y < dollSheetH; y++ {
+		if y > int(dollSheetBodyDstBot) {
+			continue
+		}
+		sy := int(math.Round(dollSheetBodySrcTop +
+			(float64(y)-dollSheetBodyDstTop)*(dollSheetBodySrcBot-dollSheetBodySrcTop)/
+				(dollSheetBodyDstBot-dollSheetBodyDstTop)))
+		for x := 0; x < dollSheetW; x++ {
+			sx := int(math.Round(48 + (float64(x)-48)/dollSheetBodyScaleX))
+			if sx < 0 || sy < 0 || sx >= src.w || sy >= src.h {
+				continue
+			}
+			co := src.px[sy*src.w+sx]
+			if co.A != 0 {
+				out.px[y*out.w+x] = dollSheetSugarColor(co, dollSheetRoleBody)
+			}
+		}
+	}
+	return out
+}
+
+func dollSheetSugarColor(co color.RGBA, role int) color.RGBA {
+	if co.A == 0 {
+		return co
+	}
+	luma := (299*int(co.R) + 587*int(co.G) + 114*int(co.B)) / 1000
+	if luma < 56 {
+		co = harborMix(co, dollSheetCocoa, 0.78)
+	} else {
+		switch role {
+		case dollSheetRoleBack:
+			co = harborMix(harborMix(co, dollSheetCream, 0.42), dollSheetSakura, 0.10)
+		case dollSheetRoleBody:
+			if co.R > co.B {
+				co = harborMix(harborMix(co, dollSheetCream, 0.28), dollSheetSakura, 0.08)
+			} else {
+				co = harborMix(harborMix(co, dollSheetCream, 0.28), dollSheetMint, 0.10)
+			}
+		default:
+			co = harborMix(co, dollSheetCream, 0.24)
+			if co.R >= co.B {
+				co = harborMix(co, dollSheetSakura, 0.08)
+			} else {
+				co = harborMix(co, dollSheetMint, 0.08)
+			}
+		}
+	}
+	co.A = 0xFF
+	return co
+}
+
+func dollSheetComposite(layers dollSheetLayerSet) *harborCanvas {
+	out := newHarborCanvas(dollSheetW, dollSheetH, color.RGBA{})
+	copyLayer := func(layer *harborCanvas, y0, y1 int, filter func(x, y int) bool) {
+		for y := y0; y < y1; y++ {
+			for x := 0; x < dollSheetW; x++ {
+				if filter != nil && !filter(x, y) {
+					continue
+				}
+				co := layer.px[y*dollSheetW+x]
+				if co.A != 0 {
+					out.px[y*dollSheetW+x] = co
+				}
+			}
+		}
+	}
+	copyLayer(layers.Back, 0, dollSheetH, nil)
+	copyLayer(layers.Head, dollSheetOuterHairY, dollSheetH, dollSheetOuterLowerHair)
+	copyLayer(layers.Body, 0, dollSheetH, nil)
+	copyLayer(layers.Head, 0, dollSheetH, func(x, y int) bool {
+		return !dollSheetOuterLowerHair(x, y)
+	})
+	return out
+}
+
+func dollSheetOpaqueBounds(layer *harborCanvas) (minX, minY, maxX, maxY int) {
+	minX, minY, maxX, maxY = layer.w, layer.h, -1, -1
+	for y := 0; y < layer.h; y++ {
+		for x := 0; x < layer.w; x++ {
+			if layer.px[y*layer.w+x].A == 0 {
+				continue
+			}
+			minX, minY = min(minX, x), min(minY, y)
+			maxX, maxY = max(maxX, x), max(maxY, y)
+		}
+	}
+	return
+}
+
+func dollSheetFinishSprite(raw *harborCanvas) *harborCanvas {
+	out := newHarborCanvas(dollSheetW, dollSheetH, color.RGBA{})
+	shadow := dollSheetLilac
+	shadow.A = 58
+	for y := 0; y < dollSheetH; y++ {
+		for x := 0; x < dollSheetW; x++ {
+			if raw.px[y*raw.w+x].A != 0 && x+2 < raw.w && y+2 < raw.h {
+				out.px[(y+2)*out.w+x+2] = shadow
+			}
+		}
+	}
+	for y := 0; y < dollSheetH; y++ {
+		for x := 0; x < dollSheetW; x++ {
+			if raw.px[y*raw.w+x].A != 0 {
+				continue
+			}
+			edge := false
+			for _, d := range [][2]int{{-1, 0}, {1, 0}, {0, -1}, {0, 1}} {
+				nx, ny := x+d[0], y+d[1]
+				if nx >= 0 && ny >= 0 && nx < raw.w && ny < raw.h && raw.px[ny*raw.w+nx].A != 0 {
+					edge = true
+					break
+				}
+			}
+			if edge {
+				out.px[y*out.w+x] = dollSheetCream
+			}
+		}
+	}
+	for i, co := range raw.px {
+		if co.A != 0 {
+			out.px[i] = co
+		}
+	}
+	return out
+}
+
+func dollSheetLine(c *harborCanvas, x0, y0, x1, y1, thick int, co color.RGBA) {
+	dx, dy := x1-x0, y1-y0
+	steps := dollSheetMax(dollSheetMax(dollSheetAbs(dx), dollSheetAbs(dy)), 1)
+	for i := 0; i <= steps; i++ {
+		t := float64(i) / float64(steps)
+		x := int(math.Round(float64(x0) + float64(dx)*t))
+		y := int(math.Round(float64(y0) + float64(dy)*t))
+		for oy := -(thick - 1) / 2; oy <= thick/2; oy++ {
+			for ox := -(thick - 1) / 2; ox <= thick/2; ox++ {
+				c.set(x+ox, y+oy, co)
+			}
+		}
+	}
+}
+
+func dollSheetAbs(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+func dollSheetMax(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func dollSheetStamp(c *harborCanvas, cx, cy int, rows []string, pal map[rune]color.RGBA) {
+	if len(rows) == 0 {
+		return
+	}
+	ox := cx - len([]rune(rows[0]))/2
+	oy := cy - len(rows)/2
+	for ry, row := range rows {
+		for rx, ch := range []rune(row) {
+			if co, ok := pal[ch]; ok {
+				c.set(ox+rx, oy+ry, co)
+			}
+		}
+	}
+}
+
+func dollSheetHairColor(d dollSpec, lift float64) color.RGBA {
+	d = dollNormalize(d)
+	base := harborRGB(dollSheetHairHex[d.Color%len(dollSheetHairHex)])
+	return harborMix(base, dollSheetCream, lift)
+}
+
+func dollSheetGlassEye(c *harborCanvas, cx, cy int, eye color.RGBA) {
+	for yy := -7; yy <= 7; yy++ {
+		for xx := -6; xx <= 6; xx++ {
+			qx := float64(xx) / 5.5
+			qy := float64(yy) / 7.5
+			q := qx*qx + qy*qy
+			if q > 1 {
+				continue
+			}
+			co := dollSheetCocoa
+			if q <= 0.72 {
+				co = harborMix(eye, dollSheetCream, 0.56)
+				if yy > 0 {
+					co = harborMix(co, dollSheetMint, 0.24)
+				}
+				if yy >= 4 {
+					co = harborMix(co, dollSheetSakura, 0.30)
+				}
+			}
+			c.set(cx+xx, cy+yy, co)
+		}
+	}
+	pupil := harborMix(eye, dollSheetCocoa, 0.42)
+	for yy := -3; yy <= 3; yy++ {
+		for xx := -2; xx <= 2; xx++ {
+			if float64(xx*xx)/4.2+float64(yy*yy)/10.5 <= 1 {
+				c.set(cx+xx, cy+yy, pupil)
+			}
+		}
+	}
+	for x := cx - 4; x <= cx+4; x++ {
+		c.set(x, cy-6, dollSheetCocoa)
+	}
+	c.set(cx-5, cy-5, dollSheetCocoa)
+	c.set(cx+5, cy-5, dollSheetCocoa)
+	for _, p := range [][2]int{{cx - 3, cy - 3}, {cx - 2, cy - 3}, {cx - 3, cy - 2}} {
+		c.set(p[0], p[1], color.RGBA{R: 0xFF, G: 0xFF, B: 0xFC, A: 0xFF})
+	}
+	c.set(cx+2, cy+2, color.RGBA{R: 0xFF, G: 0xFD, B: 0xF5, A: 0xFF})
+	c.set(cx+1, cy+3, dollSheetHoney)
+}
+
+func dollSheetHeadFaceInnerAt(d dollSpec, x, y int) bool {
+	if x < 0 || x >= dollSheetW || y < 0 || y >= dollSheetH {
+		return false
+	}
+	sy := int(math.Round(dollSheetHeadSrcY + (float64(y)-dollSheetHeadDstY)/dollSheetHeadScale))
+	sx := int(math.Round(dollSheetHeadSourceX(x)))
+	if sx < 0 || sx >= dollSheetW {
+		return false
+	}
+	hw := dollHeadFaceHalf(d, sy)
+	if hw <= 1 {
+		return false
+	}
+	prev := dollHeadFaceHalf(d, sy-1)
+	next := dollHeadFaceHalf(d, sy+1)
+	lim := min(hw, min(prev, next)) - 1
+	return lim > 0 && sx >= 48-lim && sx <= 48+lim
+}
+
+func dollSheetFaceInnerBounds(d dollSpec, y int) (int, int) {
+	left, right := dollSheetW, -1
+	for x := 0; x < dollSheetW; x++ {
+		if dollSheetHeadFaceInnerAt(d, x, y) {
+			left, right = min(left, x), max(right, x)
+		}
+	}
+	return left, right
+}
+
+func dollSheetBlush(c *harborCanvas, d dollSpec) {
+	d = dollNormalize(d)
+	left, right := dollSheetFaceInnerBounds(d, 57)
+	if left >= right {
+		return
+	}
+	for _, cheek := range [][2]int{{left + 1, 57}, {right - 1, 57}} {
+		for yy := -2; yy <= 2; yy++ {
+			for xx := -4; xx <= 4; xx++ {
+				if float64(xx*xx)/16+float64(yy*yy)/4 > 1 {
+					continue
+				}
+				x, y := cheek[0]+xx, cheek[1]+yy
+				if !dollSheetHeadFaceInnerAt(d, x, y) {
+					continue
+				}
+				i := y*c.w + x
+				if i >= 0 && i < len(c.px) && c.px[i].A != 0 {
+					c.px[i] = harborMix(c.px[i], dollSheetSakura, 0.46)
+				}
+			}
+		}
+	}
+}
+
+func dollSheetDressHead(c *harborCanvas, d dollSpec) {
+	d = dollNormalize(d)
+	hair := dollSheetHairColor(d, 0.38)
+	hairHi := harborMix(hair, dollSheetCream, 0.54)
+	for _, lock := range [][4]int{{39, 27, 36, 35}, {48, 26, 50, 36}, {57, 27, 60, 35}} {
+		dollSheetLine(c, lock[0]+1, lock[1], lock[2]+1, lock[3], 2, dollSheetCocoa)
+		dollSheetLine(c, lock[0], lock[1], lock[2], lock[3], 2, hair)
+		c.set(lock[2], lock[3]-1, hairHi)
+	}
+	face := d.Face % len(dollOptionNames[7])
+	leftEye := d.Eye % len(dollSheetEyeHex)
+	rightEye := leftEye
+	if leftEye == 8 {
+		leftEye, rightEye = 0, 4
+	}
+	for _, eye := range [][4]int{{35, 49, leftEye, -1}, {61, 49, rightEye, 1}} {
+		ep := harborRGB(dollSheetEyeHex[eye[2]])
+		if face == 2 {
+			for x := eye[0] - 4; x <= eye[0]+4; x++ {
+				c.set(x, eye[1], dollSheetCocoa)
+			}
+			c.set(eye[0]+eye[3]*4, eye[1]+1, dollSheetCocoa)
+		} else {
+			dollSheetGlassEye(c, eye[0], eye[1], ep)
+		}
+	}
+	dollSheetBlush(c, d)
+	dollSheetStamp(c, 23, 31, []string{
+		"...OO.OO...",
+		"..OAAOAAO..",
+		".OAAAFAAAO.",
+		"..OAAOAAO..",
+		"...OO.OO...",
+	}, map[rune]color.RGBA{'O': dollSheetCocoa, 'A': dollSheetSakura, 'F': dollSheetMint})
+	dollSheetStamp(c, 69, 34, []string{"..S..", ".SSS.", "SSWSS", ".SSS.", "..S.."}, map[rune]color.RGBA{
+		'S': dollSheetMint, 'W': dollSheetCream,
+	})
+}
+
+func dollSheetDressBody(c *harborCanvas, d dollSpec) {
+	_ = d
+	dollSheetStamp(c, 48, 70, []string{
+		"...OO.OO...",
+		"..OMMOMMO..",
+		".OMMMSMMMO.",
+		"..OMMOMMO..",
+		"...OO.OO...",
+	}, map[rune]color.RGBA{'O': dollSheetCocoa, 'M': dollSheetMint, 'S': dollSheetSakura})
+}
+
+// dollSprite composes back hair, short body and enlarged head, then adds the
+// cream sticker edge and soft lilac drop shadow.
+func dollSprite(d dollSpec) *harborCanvas {
+	return dollSheetFinishSprite(dollSheetComposite(dollSheetLayers(d)))
 }
 
 // dollCard renders a 384x512 collectible standee card from a 96x128 scene.
 func dollCard(d dollSpec) []byte {
 	d = dollNormalize(d)
 	p := dollSheetPaletteFor(d.Scene)
-	c := newHarborCanvas(dollSheetW, dollSheetH, harborRGB(0x1b1830))
+	c := newHarborCanvas(dollSheetW, dollSheetH, harborRGB(0xfff3eb))
 	dollSheetScene(c, d, p)
 	sp := dollSprite(d)
 	for i, co := range sp.px {
@@ -126,63 +566,63 @@ func dollSheetPaletteFor(scene int) dollSheetPal {
 	switch harborClamp(scene, 0, 4) {
 	case 0: // 黎明
 		return dollSheetPal{
-			skyTop: 0x4a5a96, skyMid: 0x9a78b0, skyLow: 0xf0a6a0, horizon: 0xffd9b0,
-			orb: 0xf6e8f0, orbCore: 0xffffff, orbShade: 0xcdb8d8, glow: 0xffb68a,
-			cloud: 0xe8b6c0, cloudShade: 0xa377a8,
-			seaTop: 0x6f6aa0, seaDeep: 0x2c2b58, shimmer: 0xffcfa0,
-			land: 0x3a3560, landFar: 0x5a4f80, lamp: 0xffd27a,
-			sail: 0xfff0d8, sailShade: 0xc9a7b8, hull: 0x362c4f,
-			petal: 0xffc6d6, petal2: 0xffe9c8, mote: 0xfff2b0,
-			moon: 0xf6e8f0, moonShade: 0xd2c2e0,
-			footer: 0x1b1830, footerLine: 0xd8a8b8, stars: 22,
+			skyTop: 0xd7c6e6, skyMid: 0xf0cbd9, skyLow: 0xffdfca, horizon: 0xfff2df,
+			orb: 0xfff5e8, orbCore: 0xffffff, orbShade: 0xe2cbe0, glow: 0xffd5d0,
+			cloud: 0xfff5ed, cloudShade: 0xd6b8ce,
+			seaTop: 0xbbc9df, seaDeep: 0x98adce, shimmer: 0xffe8d3,
+			land: 0x9483a7, landFar: 0xb3a1c1, lamp: 0xffe4a3,
+			sail: 0xfff8ee, sailShade: 0xd9bfd3, hull: 0x735f79,
+			petal: 0xffc2d7, petal2: 0xffe8c8, mote: 0xffe8a6,
+			moon: 0xfff5e8, moonShade: 0xe2cbe0,
+			footer: 0x493b54, footerLine: 0xffc8da, stars: 8,
 		}
 	case 1: // 星夜
 		return dollSheetPal{
-			skyTop: 0x0d1436, skyMid: 0x1b2554, skyLow: 0x35407a, horizon: 0x5a64a0,
-			orb: 0xf2f5ff, orbCore: 0xffffff, orbShade: 0xb8c4e8, glow: 0x7f8fe0,
-			cloud: 0x39447c, cloudShade: 0x232b5c,
-			seaTop: 0x26356e, seaDeep: 0x0c1230, shimmer: 0xa9c1ff,
-			land: 0x131a3a, landFar: 0x1f2852, lamp: 0xffc66e,
-			sail: 0xdfe7ff, sailShade: 0x7c88c4, hull: 0x1c2248,
-			petal: 0xc9d6ff, petal2: 0xffe7b0, mote: 0xfff0a8,
-			moon: 0xf2f5ff, moonShade: 0xb8c4e8,
-			footer: 0x12142b, footerLine: 0x8fa0d8, stars: 46,
+			skyTop: 0xa9a8dd, skyMid: 0xc8beea, skyLow: 0xe7d6f1, horizon: 0xf5e9f3,
+			orb: 0xfaf8ff, orbCore: 0xffffff, orbShade: 0xd2c9eb, glow: 0xd8d4f5,
+			cloud: 0xeee9fb, cloudShade: 0xcfc0e5,
+			seaTop: 0xabbadd, seaDeep: 0x899ac9, shimmer: 0xebe8ff,
+			land: 0x8176a6, landFar: 0xa297bf, lamp: 0xffe3a4,
+			sail: 0xf5f1ff, sailShade: 0xc6bddb, hull: 0x696080,
+			petal: 0xd9d6ff, petal2: 0xffe8bd, mote: 0xffedb5,
+			moon: 0xfaf8ff, moonShade: 0xd2c9eb,
+			footer: 0x423956, footerLine: 0xc8c2ed, stars: 14,
 		}
 	case 2: // 夕照
 		return dollSheetPal{
-			skyTop: 0x3e2d64, skyMid: 0x8a457d, skyLow: 0xd8677c, horizon: 0xffb36b,
-			orb: 0xffcf63, orbCore: 0xfff0b0, orbShade: 0xf09a5a, glow: 0xff8a63,
-			cloud: 0xf09aa0, cloudShade: 0x9d5786,
-			seaTop: 0xa05a7c, seaDeep: 0x3a2854, shimmer: 0xffd27a,
-			land: 0x37264e, landFar: 0x5c3466, lamp: 0xffe08a,
-			sail: 0xfff2d6, sailShade: 0xd89090, hull: 0x34233f,
-			petal: 0xffb3c2, petal2: 0xffe2a8, mote: 0xfff0a0,
-			moon: 0xffe8d8, moonShade: 0xe8b090,
-			footer: 0x211229, footerLine: 0xe8a080, stars: 14,
+			skyTop: 0xc9afde, skyMid: 0xedb9d2, skyLow: 0xffcfc0, horizon: 0xffe9ce,
+			orb: 0xffdf9e, orbCore: 0xfff7cf, orbShade: 0xf2b6a0, glow: 0xffc7b4,
+			cloud: 0xffdfe0, cloudShade: 0xd2a2c3,
+			seaTop: 0xc1a8cd, seaDeep: 0x9e87b7, shimmer: 0xffe0b3,
+			land: 0x8b73a0, landFar: 0xad85b0, lamp: 0xffe3a6,
+			sail: 0xfff7e8, sailShade: 0xddb3c3, hull: 0x725775,
+			petal: 0xffbdd0, petal2: 0xffe4b7, mote: 0xffe9a8,
+			moon: 0xfff0df, moonShade: 0xe7bfbc,
+			footer: 0x4c3852, footerLine: 0xffc0b8, stars: 7,
 		}
 	case 3: // 雪港
 		return dollSheetPal{
-			skyTop: 0x3d5278, skyMid: 0x7894b4, skyLow: 0xb9d0df, horizon: 0xe9f2f6,
-			orb: 0xf5faff, orbCore: 0xffffff, orbShade: 0xb9cce0, glow: 0xb9d2ec,
-			cloud: 0xd7e4ef, cloudShade: 0x95aec6,
-			seaTop: 0x6d8daa, seaDeep: 0x334c6c, shimmer: 0xd9ecf7,
-			land: 0x40556f, landFar: 0x627a94, lamp: 0xffe0a0,
-			sail: 0xf4f7fb, sailShade: 0xb1c4d6, hull: 0x2f4058,
-			petal: 0xffffff, petal2: 0xffd3df, mote: 0xffffff,
-			moon: 0xf5faff, moonShade: 0xc2d4e8,
-			footer: 0x182032, footerLine: 0xa8c2dc, stars: 10,
+			skyTop: 0xb9cee4, skyMid: 0xd8e8f0, skyLow: 0xebf5f3, horizon: 0xfffaf3,
+			orb: 0xfdfeff, orbCore: 0xffffff, orbShade: 0xcadddf, glow: 0xd6e7ef,
+			cloud: 0xf7fbfa, cloudShade: 0xbdd3dd,
+			seaTop: 0xb8d1de, seaDeep: 0x94b6cb, shimmer: 0xe8f4f4,
+			land: 0x8ca1b7, landFar: 0xaebfd0, lamp: 0xffe6b1,
+			sail: 0xfafcf9, sailShade: 0xc4d5df, hull: 0x738493,
+			petal: 0xfff7f4, petal2: 0xffd0dd, mote: 0xfffaf1,
+			moon: 0xfdfeff, moonShade: 0xcadddf,
+			footer: 0x405263, footerLine: 0xc2dcdf, stars: 5,
 		}
 	default: // 花庭
 		return dollSheetPal{
-			skyTop: 0x4f8fbd, skyMid: 0x8bc6d2, skyLow: 0xcde8dd, horizon: 0xffead6,
-			orb: 0xfff6e8, orbCore: 0xffffff, orbShade: 0xe0d4d8, glow: 0xffd3b0,
-			cloud: 0xfff4e8, cloudShade: 0xd8b8c8,
-			seaTop: 0x58a0a8, seaDeep: 0x286078, shimmer: 0xfff0c8,
-			land: 0x3c5a68, landFar: 0x5e8288, lamp: 0xffe6a0,
-			sail: 0xfff6e8, sailShade: 0xd8bfc8, hull: 0x2f4254,
-			petal: 0xffb7ce, petal2: 0xfff0f4, mote: 0xfff4b0,
-			moon: 0xfff6e8, moonShade: 0xe8d4d0,
-			footer: 0x182830, footerLine: 0xd8c8a8, stars: 8,
+			skyTop: 0xbfe3dc, skyMid: 0xd9efdf, skyLow: 0xf4ecd9, horizon: 0xffeadc,
+			orb: 0xfff6e8, orbCore: 0xffffff, orbShade: 0xe4d6d2, glow: 0xffdfc5,
+			cloud: 0xfff8ee, cloudShade: 0xd6c1cb,
+			seaTop: 0xa3d4cf, seaDeep: 0x7fbac0, shimmer: 0xffeccf,
+			land: 0x81949e, landFar: 0xa1b7b5, lamp: 0xffe5a8,
+			sail: 0xfff8ec, sailShade: 0xd7c2ca, hull: 0x6d7c7e,
+			petal: 0xffb9d0, petal2: 0xfff0f2, mote: 0xffe6a5,
+			moon: 0xfff6e8, moonShade: 0xe4d3cf,
+			footer: 0x415552, footerLine: 0xd8dfbd, stars: 6,
 		}
 	}
 }
@@ -614,12 +1054,12 @@ func dollSheetDais(c *harborCanvas, p dollSheetPal) {
 }
 
 func dollSheetShadow(c *harborCanvas) {
-	dark := harborRGB(0x1b1630)
+	dark := harborMix(dollSheetLilac, harborRGB(0xc58fc4), 0.42)
 	for y := -3; y <= 3; y++ {
 		for x := -16; x <= 16; x++ {
 			rr := float64(x*x)/256.0 + float64(y*y)/9.0
 			if rr <= 1 {
-				a := uint8(98*(1-rr) + 18)
+				a := uint8(64*(1-rr) + 14)
 				c.set(48+x, 119+y, dollSheetAlpha(dark, a))
 			}
 		}
@@ -677,18 +1117,18 @@ func dollSheetForeground(c *harborCanvas, d dollSpec, p dollSheetPal) {
 	}
 	petalA, petalB := p.c(p.petal), p.c(p.petal2)
 	placed := 0
-	for tries := 0; tries < 300 && placed < 20; tries++ {
+	for tries := 0; tries < 300 && placed < 14; tries++ {
 		x := dollSheetStep(&h) % dollSheetW
 		y := dollSheetStep(&h) % 118
 		if !dollSheetSafeSpot(x, y) {
 			continue
 		}
-		if x+2 >= dollSheetW || y+2 >= 120 {
+		if x < 2 || y < 2 || x+4 >= dollSheetW || y+4 >= 120 {
 			continue
 		}
 		placed++
 		c.set(x, y+2, dollSheetAlpha(p.c(p.hull), 55))
-		switch placed % 3 {
+		switch placed % 4 {
 		case 0:
 			c.set(x, y, petalA)
 			c.set(x+1, y, petalB)
@@ -696,13 +1136,28 @@ func dollSheetForeground(c *harborCanvas, d dollSpec, p dollSheetPal) {
 		case 1:
 			c.set(x, y, petalB)
 			c.set(x+1, y, petalA)
+		case 2:
+			dollSheetStamp(c, x+2, y+2, []string{
+				".H.H.",
+				"HHHHH",
+				".HHH.",
+				"..H..",
+			}, map[rune]color.RGBA{'H': petalA})
+			c.set(x+1, y+1, petalB)
 		default:
-			c.set(x, y, petalA)
-			c.set(x, y+1, petalB)
-			c.set(x+1, y+1, petalA)
+			dollSheetStamp(c, x+2, y+2, []string{
+				"..S..",
+				".SSS.",
+				"SSWSS",
+				".SSS.",
+				"..S..",
+			}, map[rune]color.RGBA{
+				'S': harborMix(p.c(p.mote), dollSheetMint, 0.45),
+				'W': dollSheetCream,
+			})
 		}
 	}
-	motes := 12
+	motes := 8
 	for i := 0; i < motes; i++ {
 		x := dollSheetStep(&h) % dollSheetW
 		y := dollSheetStep(&h) % 118
