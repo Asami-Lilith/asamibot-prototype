@@ -502,6 +502,7 @@ func dollHelpText() string {
 		"#捏人：查看草稿",
 		"#捏人 猫糖：试穿樱粉猫灵学院装",
 		"#捏人 奶樱：试穿樱粉波波学院装",
+		"#捏人 拍照：绵雪姿势与双人合照",
 		"#捏人 星屑：精装查看当前草稿",
 		"#捏人 随机：随机换装并自动存草稿",
 		"#捏人 选项：查看字段与取值",
@@ -591,6 +592,9 @@ func doll(in Input) Result {
 	}
 	if head == "选项" || head == "options" {
 		return Result{Text: dollOptionsText()}
+	}
+	if head == "拍照" {
+		return snowPhoto(draft, rest)
 	}
 	if head == "星屑" {
 		if rest != "" {
