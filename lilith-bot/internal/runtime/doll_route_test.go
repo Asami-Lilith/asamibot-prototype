@@ -12,9 +12,13 @@ func TestDollRoutePriorityAndAliases(t *testing.T) {
 	a := &actor{m: &Manager{cfg: cfg}}
 
 	arcadeCases := []string{
-		"#角色卡", "/角色卡", "＃角色卡", "／角色卡", "角色卡",
-		"角色卡 查询", "#角色卡 查询", "<@!self-openid> ＃角色卡",
-		"#捏人", "捏人", "＃捏人 随机", "捏人 性别=女 长发", "/捏人 选项",
+		"#角色卡", "/角色卡", "#角色卡 查询", "<@!self-openid> /角色卡",
+		"#捏人", "/捏人", "#捏人 随机", "/捏人 拍照 回眸", "/捏人 选项",
+	}
+	for _, raw := range []string{"捏人", "捏人 拍照", "角色卡", "/#捏人", "//捏人", "##捏人", "＃捏人", "聊聊 /捏人"} {
+		if a.classifyInbound(&model.Inbound{Content: raw}) == cmdArcade {
+			t.Fatalf("unexpected game: %s", raw)
+		}
 	}
 	for _, content := range arcadeCases {
 		if got := a.classifyInbound(&model.Inbound{Content: content}); got != cmdArcade {

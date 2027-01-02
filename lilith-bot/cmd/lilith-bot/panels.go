@@ -30,23 +30,23 @@ type panelGameEntry struct {
 }
 
 var panelsGroupGames = []panelGameEntry{
-	{Name: "#游乐场", Desc: "查看开放玩法与菜单"},
-	{Name: "#跑团", Desc: "雾港夜班多人桌游"},
-	{Name: "#团况", Desc: "只读查看当前跑团进度"},
-	{Name: "#雾港", Desc: "单人六程雾港航程"},
-	{Name: "#身份卡", Desc: "生成雾港身份卡"},
-	{Name: "#雾港地图", Desc: "查看雾港共享地图"},
-	{Name: "#末班车", Desc: "七站选路肉鸽挑战"},
-	{Name: "#猫旅", Desc: "带纪念物旅行回信"},
-	{Name: "#钓鱼", Desc: "共享鱼缸按潮汐钓鱼"},
-	{Name: "#街景", Desc: "生成街区全景图"},
-	{Name: "#星图", Desc: "生成星图与像素岛"},
-	{Name: "#像素岛", Desc: "按世界码生成像素岛"},
-	{Name: "#剧场", Desc: "群友接力四幕短剧"},
-	{Name: "#街报", Desc: "查看今日群内小报"},
-	{Name: "#捏人", Desc: "潮汐衣橱角色定制"},
-	{Name: "#角色卡", Desc: "生成潮汐衣橱角色卡"},
-	{Name: "#游戏帮助", Desc: "查看全部玩法用法"},
+	{Name: "游乐场", Desc: "查看开放玩法与菜单"},
+	{Name: "跑团", Desc: "雾港夜班多人桌游"},
+	{Name: "团况", Desc: "只读查看当前跑团进度"},
+	{Name: "雾港", Desc: "单人六程雾港航程"},
+	{Name: "身份卡", Desc: "生成雾港身份卡"},
+	{Name: "雾港地图", Desc: "查看雾港共享地图"},
+	{Name: "末班车", Desc: "七站选路肉鸽挑战"},
+	{Name: "猫旅", Desc: "带纪念物旅行回信"},
+	{Name: "钓鱼", Desc: "共享鱼缸按潮汐钓鱼"},
+	{Name: "街景", Desc: "生成街区全景图"},
+	{Name: "星图", Desc: "生成星图与像素岛"},
+	{Name: "像素岛", Desc: "按世界码生成像素岛"},
+	{Name: "剧场", Desc: "群友接力四幕短剧"},
+	{Name: "街报", Desc: "查看今日群内小报"},
+	{Name: "捏人", Desc: "潮汐衣橱角色定制"},
+	{Name: "角色卡", Desc: "生成潮汐衣橱角色卡"},
+	{Name: "游戏帮助", Desc: "查看全部玩法用法"},
 }
 
 // C2C uses the ten-button custom menu budget. Core help and multiplayer
@@ -281,7 +281,7 @@ func syncPanelsGroup(ctx context.Context, api panelsAPI, apply bool) panelsGroup
 			missing:   stats.missing,
 			retained:  stats.retained,
 			remaining: stats.remaining,
-			update:    apply && stats.added > 0,
+			update:    apply && !panelsRawItemsEqual(rec.Panel.Items, merged),
 		})
 		report.LegacyOtherItems += stats.retained
 	}
@@ -410,7 +410,7 @@ func syncPanelsGroup(ctx context.Context, api panelsAPI, apply bool) panelsGroup
 	for _, plan := range plans {
 		rec, found := postByID[plan.record.PanelID]
 		if !found || rec.Panel.Remark != panelsLegacyRemark || rec.TargetType != plan.record.TargetType ||
-			!panelsRawItemsContainAll(rec.Panel.Items, plan.record.Panel.Items) ||
+			!panelsRawItemsContainAll(rec.Panel.Items, plan.merged) ||
 			!panelCatalogPresent(rec.Panel.Items, panelsGroupGames) {
 			ok = false
 			if report.Error == "" {
@@ -468,6 +468,19 @@ func mergeLegacyPanel(existing []json.RawMessage, catalog []panelGameEntry, limi
 		if json.Unmarshal(raw, &item) == nil && item.Type == qq.PanelItemCommand {
 			name := normalizePanelCommand(item.Name)
 			if _, managed := ours[name]; managed {
+				// Keep custom descriptions, permissions and unknown QQ fields.
+				if bare := strings.TrimPrefix(name, "#"); item.Name != bare {
+					var fields map[string]json.RawMessage
+					if err := json.Unmarshal(raw, &fields); err != nil {
+						return nil, stats, err
+					}
+					fields["name"], _ = json.Marshal(bare)
+					updated, err := json.Marshal(fields)
+					if err != nil {
+						return nil, stats, err
+					}
+					merged[len(merged)-1] = updated
+				}
 				seen[name] = true
 				continue
 			}

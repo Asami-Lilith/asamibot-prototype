@@ -17,36 +17,10 @@ const (
 )
 
 var arcadeWidthReplacer = strings.NewReplacer(
-	"／", "/", "＃", "#",
 	"０", "0", "１", "1", "２", "2", "３", "3", "４", "4",
 	"５", "5", "６", "6", "７", "7", "８", "8", "９", "9",
 )
 
-var arcadeDirectNames = map[string]string{
-	"游乐场": "游乐场", "玩游戏": "游乐场", "游戏菜单": "游乐场",
-	"游戏帮助": "游戏帮助", "雾港": "雾港", "雾港地图": "雾港地图", "身份卡": "身份卡",
-	"深潜": "深潜", "破译": "破译", "钓鱼": "钓鱼", "鱼缸": "鱼缸", "鱼谱": "鱼谱",
-	"星图": "星图", "像素岛": "像素岛", "擂台": "擂台", "碰运气": "碰运气",
-	"灯阵": "灯阵", "街报": "街报", "凑局": "凑局", "冰箱": "冰箱",
-	"猫旅": "猫旅", "旅册": "旅册", "造街": "造街", "街景": "街景",
-	"剧场": "剧场", "片单": "片单", "末班车": "末班车",
-	"捏人": "捏人", "角色卡": "角色卡",
-}
-
-var harborDirectArgs = map[string]bool{
-	"启程": true, "入港": true, "扎营": true, "返航": true, "接力": true,
-	"修灯": true, "设置": true, "档案": true, "教学": true, "地图": true,
-	"身份卡": true, "回顾": true, "帮助": true, "继续": true, "1": true, "2": true,
-}
-
-var nightDirectArgs = map[string]bool{
-	"开团": true, "加入": true, "出发": true, "1": true, "2": true,
-	"助阵": true, "催场": true, "离队": true, "收团": true,
-	"战报": true, "教学": true, "帮助": true, "状态": true,
-}
-
-// arcadeCanonicalContent normalizes accepted prefixes and a short exact
-// whitelist into the canonical #command form. Unmatched chat stays as-is.
 func arcadeCanonicalContent(text string) string {
 	s := strings.TrimSpace(text)
 	for strings.HasPrefix(s, "<@") {
@@ -57,44 +31,6 @@ func arcadeCanonicalContent(text string) string {
 		s = strings.TrimSpace(s[end+1:])
 	}
 	fields := strings.Fields(arcadeWidthReplacer.Replace(s))
-	if len(fields) == 0 {
-		return ""
-	}
-	if fields[0] == "#" || fields[0] == "/" {
-		if len(fields) == 1 {
-			return fields[0]
-		}
-		fields = append([]string{fields[0] + fields[1]}, fields[2:]...)
-	}
-	joined := strings.Join(fields, " ")
-	if strings.HasPrefix(joined, "#") || strings.HasPrefix(joined, "/") {
-		return joined
-	}
-	return arcadeDirectWhitelist(fields)
-}
-
-func arcadeDirectWhitelist(fields []string) string {
-	if len(fields) == 1 {
-		if fields[0] == "跑团" {
-			return "#跑团"
-		}
-		if fields[0] == "团况" {
-			return "#团况"
-		}
-		if target, ok := arcadeDirectNames[fields[0]]; ok {
-			return "#" + target
-		}
-		return fields[0]
-	}
-	if fields[0] == "捏人" || fields[0] == "角色卡" {
-		return "#" + strings.Join(fields, " ")
-	}
-	if fields[0] == "跑团" && nightDirectArgs[fields[1]] {
-		return "#" + strings.Join(fields, " ")
-	}
-	if fields[0] == "雾港" && harborDirectArgs[fields[1]] {
-		return "#" + strings.Join(fields, " ")
-	}
 	return strings.Join(fields, " ")
 }
 

@@ -49,16 +49,13 @@ func arcadeFixtureLayout(t *testing.T, h *rtHarness, command string) (string, st
 	return arcadeLayout(res.Text)
 }
 
-func TestArcadeAliasNormalizationAndDirectWhitelist(t *testing.T) {
+func TestArcadeExplicitPrefixes(t *testing.T) {
 	cfg := &config.Loaded{Config: config.Defaults()}
 	a := &actor{m: &Manager{cfg: cfg}}
 	accepted := []string{
 		"<@!self-openid> /雾港",
 		"<@!self-openid> #雾港",
-		"／雾港", "＃雾港", "／　雾港　", "＃   游乐场",
-		"雾港", "雾港 启程", "玩游戏", "游戏菜单", "身份卡",
-		"跑团", "团况", "跑团 开团 灯师", "跑团 状态",
-		"#跑团 出发", "／  团况", "＃   跑团   加入   潜客",
+		"/团况", "#跑团 出发", "/跑团   加入   潜客",
 	}
 	for _, content := range accepted {
 		in := &model.Inbound{Content: content}
@@ -67,6 +64,7 @@ func TestArcadeAliasNormalizationAndDirectWhitelist(t *testing.T) {
 		}
 	}
 	normal := []string{
+		"雾港", "雾港 启程", "玩游戏", "游戏菜单", "身份卡", "跑团", "团况", "跑团 开团 灯师", "跑团 状态", "／雾港", "＃雾港",
 		"雾港外传", "跑团吗", "我想玩游戏", "雾港 今晚吃什么",
 		"游戏菜单推荐", "身份卡丢了", "/雾港外传", "#不存在的玩法",
 		"@someone 雾港", "今天普通聊天",
@@ -84,8 +82,8 @@ func TestArcadeAliasNormalizationAndDirectWhitelist(t *testing.T) {
 		t.Fatalf("ambient night command classified as %v", got)
 	}
 	cfg.Mode = "observe"
-	if got := a.classifyInbound(&model.Inbound{Content: "雾港"}); got != cmdNone {
-		t.Fatalf("observe mode classified whitelist alias as %v", got)
+	if got := a.classifyInbound(&model.Inbound{Content: "/雾港"}); got != cmdNone {
+		t.Fatalf("observe mode classified slash command as %v", got)
 	}
 	cfg.Mode = "agent"
 	cfg.Commands.Enabled = false
@@ -105,7 +103,7 @@ func TestArcadeMarkdownEnabledDisabledPrivateAndChatSafety(t *testing.T) {
 		t.Fatalf("plain menu layout is incomplete: %q", wantPlain)
 	}
 	if err := h.sendGroup(groupEvent{
-		ID: "md-group", Content: "<@!self-openid> ／   游乐场",
+		ID: "md-group", Content: "<@!self-openid> /游乐场",
 		User: "SECRET-MD-USER", Group: "g-md",
 	}); err != nil {
 		t.Fatal(err)
@@ -145,7 +143,7 @@ func TestArcadeMarkdownEnabledDisabledPrivateAndChatSafety(t *testing.T) {
 	}
 
 	beforePrivate := len(h.qqMessageRequests())
-	if err := h.sendPrivate(privateEvent{ID: "md-private", Content: "游戏菜单", User: "SECRET-PRIVATE"}); err != nil {
+	if err := h.sendPrivate(privateEvent{ID: "md-private", Content: "#游乐场", User: "SECRET-PRIVATE"}); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, 3*time.Second, "private menu reply", func() bool {
@@ -161,7 +159,7 @@ func TestArcadeMarkdownEnabledDisabledPrivateAndChatSafety(t *testing.T) {
 	plain.cfg.Markdown.Enabled = &disabled
 	plain.start(t)
 	if err := plain.sendGroup(groupEvent{
-		ID: "plain-group", Content: "玩游戏", User: "SECRET-PLAIN", Group: "g-plain",
+		ID: "plain-group", Content: "/游乐场", User: "SECRET-PLAIN", Group: "g-plain",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +244,7 @@ func TestArcadeHandledLogIsPrivacySafe(t *testing.T) {
 	h.manager.log = slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	h.start(t)
 	if err := h.sendGroup(groupEvent{
-		ID: "log-menu", Content: "＃游乐场", User: "SECRET-LOG-USER", Group: "SECRET-LOG-GROUP",
+		ID: "log-menu", Content: "#游乐场", User: "SECRET-LOG-USER", Group: "SECRET-LOG-GROUP",
 	}); err != nil {
 		t.Fatal(err)
 	}

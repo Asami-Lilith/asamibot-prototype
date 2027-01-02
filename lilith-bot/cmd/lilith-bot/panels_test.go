@@ -487,7 +487,7 @@ func TestMergeLegacyPanelPreservesRawAndAvoidsDuplicates(t *testing.T) {
 	if err := json.Unmarshal(merged[1], &custom); err != nil {
 		t.Fatal(err)
 	}
-	if custom.Desc != "自定义描述" || !custom.OnlyAdmin {
+	if custom.Name != "雾港" || custom.Desc != "自定义描述" || !custom.OnlyAdmin {
 		t.Fatalf("existing managed item was overwritten: %+v", custom)
 	}
 	if !panelRawJSONEqual(merged[2], existing[2]) {
@@ -551,5 +551,13 @@ func TestPanelsErrorCodeDoesNotLeakAPIDetails(t *testing.T) {
 	}
 	if got := panelsErrorCode(err); got != "qq_40030013" {
 		t.Fatalf("code = %q", got)
+	}
+}
+
+func TestGroupPanelNamesAreBare(t *testing.T) {
+	for _, entry := range panelsGroupGames {
+		if strings.HasPrefix(entry.Name, "#") || strings.HasPrefix(entry.Name, "/") {
+			t.Fatal(entry.Name)
+		}
 	}
 }
