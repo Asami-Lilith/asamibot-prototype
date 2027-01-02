@@ -17,7 +17,7 @@ def palette(i,seed):
         return [tuple(round(v*255) for v in colorsys.hls_to_rgb(((h+shift)%360)/360,min(97,max(12,L))/100,S/100)) for shift,L,S in [(-16,l*.48,s*.72),(-12,l*.70,s),(-6,l*.87,s),(0,l,s),(6,l+10,s+4),(12,l+20,s+7)]]
     p=dict(h=tone(h,s,l),j=tone(a,b,c),r=tone(d,65,68),w=tone(26,36,93),k=tone(12,76,91),e=tone(a+3,55,57),g=tone(39,72,69))
     p["u"]=p["j"];p["m"]=p["r"];return p
-def draw(i,seed,look=0,overrides={},guide=False,pose=0,view=0,head_only=False):
+def draw(i,seed,look=0,overrides={},guide=False,pose=0,view=0,head_only=False,wardrobe=None):
     pal=palette(i,seed);pal.update(overrides)
     im=Image.new('RGBA',(104,166));ctx=ImageDraw.Draw(im)
     def col(k):return pal[k[0]][int(k[1])] if k and len(k)==2 else k
@@ -41,7 +41,7 @@ def draw(i,seed,look=0,overrides={},guide=False,pose=0,view=0,head_only=False):
     ink='#493e54';light='#fff9f2'
     oval('#dacdd0',26,155,80,159)
     # hair behind
-    if look:
+    if look and wardrobe is None:
         poly('h2',[32,21,74,18,78,42,85,57,93,63,87,64,82,61,90,76,96,78,91,81,83,79,87,87,80,84,72,73,72,85,33,76,22,70,18,63,23,66,27,57,22,59,28,45],'h0')
         poly('h1',[35,27,72,34,77,58,85,73,78,69,82,77,51,70,26,69,33,61])
         poly('h3',[65,29,75,32,78,47,86,60,80,56,86,69,91,76,85,73,76,61])
@@ -113,6 +113,7 @@ def draw(i,seed,look=0,overrides={},guide=False,pose=0,view=0,head_only=False):
             P('u4',[-18,-4,-9,-8,2,-8,-12,-5])
             P('u1',[-24,7,-17,3,-7,1,9,1,22,5,21,9,6,4,-6,4,-18,7,-22,10],ink)
             P(f+'3',[12,2,19,-5,17,3])
+    if wardrobe:wardrobe(ctx,col)
     joints['collar']=(48,56)
     ornament(Part('bow','collar','m',1))
     if pose in (2,3,7):sleeve(ctx,col,(37,54),left,'')
@@ -161,13 +162,13 @@ def draw(i,seed,look=0,overrides={},guide=False,pose=0,view=0,head_only=False):
         line('h2',37,26,42,26,44,23)
         line('h2',45,27,52,27,53,21)
         line('h2',55,26,59,27)
-    if look==1:ornament(Part('beret','crown','r',2))
-    if look==2:
+    if wardrobe is None and look==1:ornament(Part('beret','crown','r',2))
+    if wardrobe is None and look==2:
         for x in range(34,73,5):
             y=round(8+(x-51)**2*.025)
             oval('w4',x-3,y-3,x+3,y+3,o='w2')
         ornament(Part('bow','ear','r',-3))
-    else:ornament(Part('pin','temple','g'))
+    elif wardrobe is None:ornament(Part('pin','temple','g'))
     # edge of near-side lock in front of cheek
     poly('h2',[63,29,67,33,66,39,61,43,64,37])
     line('h1',63,31,63,38,60,41)

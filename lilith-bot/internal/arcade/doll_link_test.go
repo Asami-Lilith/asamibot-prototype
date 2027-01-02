@@ -178,7 +178,7 @@ func TestDollLinkHarborIdentityCardIsolation(t *testing.T) {
 	}
 }
 
-func TestDollLinkCottonSpriteBlit(t *testing.T) {
+func TestDollLinkSnowSpriteBlit(t *testing.T) {
 	d := dollLinkSpecA()
 	const x, y, w, h = 7, 5, 60, 72
 	got := newHarborCanvas(74, 82, color.RGBA{})
@@ -186,15 +186,15 @@ func TestDollLinkCottonSpriteBlit(t *testing.T) {
 		t.Fatal("cotton sprite blit failed")
 	}
 	want := newHarborCanvas(74, 82, color.RGBA{})
-	sp := cottonSprite2x(d)
+	sp := snowSprite(d, "")
 	if sp == nil {
 		t.Fatal("cottonSprite2x returned nil")
 	}
 	for dy := 0; dy < h; dy++ {
-		sy := dy * sp.h / h
+		sy := dy * sp.Bounds().Dy() / h
 		for dx := 0; dx < w; dx++ {
-			sx := dx * sp.w / w
-			co := sp.px[sy*sp.w+sx]
+			sx := dx * sp.Bounds().Dx() / w
+			co := sp.RGBAAt(sx, sy)
 			if co.A != 0 {
 				want.set(x+dx, y+dy, co)
 			}

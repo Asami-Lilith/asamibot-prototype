@@ -25,7 +25,7 @@ const (
 type dollSpec struct {
 	Gender, Race, Build, Skin, Hair, Color, Eye, Face int
 	Outfit, Dye, Jewel, Pose, Prop, Scene             int
-	Shape                                             int
+	Shape, Tint                                       int
 }
 
 var dollFieldNames = [dollFieldCount]string{
@@ -88,14 +88,18 @@ func dollFromRaw(v [dollFieldCount]int) dollSpec {
 func dollNormalize(d dollSpec) dollSpec {
 	v := dollRaw(d)
 	for i := range v {
-		n := len(dollOptionNames[i])
+		n := len(snowChoices[i])
 		if v[i] < 0 {
 			v[i] = 0
 		} else if v[i] >= n {
 			v[i] = n - 1
 		}
 	}
-	return dollFromRaw(v)
+	out := dollFromRaw(v)
+	if d.Tint >= 0 && d.Tint < len(snowTints) {
+		out.Tint = d.Tint
+	}
+	return out
 }
 
 func dollBase36(v uint64, width int) string {
@@ -141,6 +145,14 @@ func dollChecksum(payload string) string {
 func dollEncode(d dollSpec) string {
 	d = dollNormalize(d)
 	v := dollRaw(d)
+	if d.Hair >= 8 || d.Outfit >= 8 || d.Jewel >= 8 || d.Tint != 0 {
+		var b strings.Builder
+		for _, x := range v {
+			b.WriteByte(dollAlphabet[x])
+		}
+		b.WriteByte(dollAlphabet[d.Tint])
+		return "D3-" + b.String() + "-" + dollChecksum("D3"+b.String())
+	}
 	version, fields := dollCodeVersion, dollLegacyFieldCount
 	if v[14] != 0 {
 		version, fields = dollShapeCodeVersion, dollFieldCount
@@ -159,6 +171,18 @@ func dollEncode(d dollSpec) string {
 
 func dollDecode(code string) (dollSpec, bool) {
 	code = strings.ToUpper(strings.TrimSpace(code))
+	if len(code) == 24 && strings.HasPrefix(code, "D3-") && code[19] == '-' && dollChecksum("D3"+code[3:19]) == code[20:] {
+		var v [dollFieldCount]int
+		for i := range v {
+			v[i] = strings.IndexByte(dollAlphabet, code[3+i])
+			if v[i] < 0 || v[i] >= len(snowChoices[i]) {
+				return dollSpec{}, false
+			}
+		}
+		d := dollFromRaw(v)
+		d.Tint = strings.IndexByte(dollAlphabet, code[18])
+		return d, dollEncode(d) == code
+	}
 	fields := dollFieldCount
 	var payload, check string
 	switch {
@@ -195,12 +219,19 @@ func dollNames(d dollSpec) []string {
 	v := dollRaw(d)
 	out := make([]string, dollFieldCount)
 	for i := range out {
-		out[i] = dollOptionNames[i][v[i]]
+		out[i] = snowChoices[i][v[i]]
+	}
+	if d.Tint != 0 {
+		out = append(out, snowTints[d.Tint])
 	}
 	return out
 }
 
 type dollUserState struct {
+	LastWin string    `json:"w,omitempty"`
+	Wins    int       `json:"n,omitempty"`
+	Partner string    `json:"p,omitempty"`
+	Private bool      `json:"x,omitempty"`
 	Draft   string    `json:"d,omitempty"`
 	Current string    `json:"c,omitempty"`
 	Slots   [3]string `json:"s,omitempty"`
@@ -242,6 +273,14 @@ func dollCleanUser(u dollUserState) dollUserState {
 		Draft:   dollCleanCode(u.Draft),
 		Current: dollCleanCode(u.Current),
 	}
+	out.Private = u.Private
+	if len(u.LastWin) == 10 && u.Wins > 0 {
+		out.LastWin = u.LastWin
+		out.Wins = u.Wins
+	}
+	if dollValidUserKey(u.Partner) {
+		out.Partner = u.Partner
+	}
 	for i := range out.Slots {
 		out.Slots[i] = dollCleanCode(u.Slots[i])
 	}
@@ -249,7 +288,7 @@ func dollCleanUser(u dollUserState) dollUserState {
 }
 
 func dollUserEmpty(u dollUserState) bool {
-	return u.Draft == "" && u.Current == "" &&
+	return !u.Private && u.Partner == "" && u.Draft == "" && u.Current == "" &&
 		u.Slots[0] == "" && u.Slots[1] == "" && u.Slots[2] == ""
 }
 
@@ -331,11 +370,11 @@ func dollRandom(in Input, base dollSpec) dollSpec {
 		r ^= r >> 12
 		r ^= r << 25
 		r ^= r >> 27
-		v[i] = int((r * 2685821657736338717) % uint64(len(dollOptionNames[i])))
+		v[i] = int((r * 2685821657736338717) % uint64(len(snowChoices[i])))
 	}
 	d := dollFromRaw(v)
 	if d == dollNormalize(base) {
-		v[0] = (v[0] + 1) % len(dollOptionNames[0])
+		v[0] = (v[0] + 1) % len(snowChoices[0])
 		d = dollFromRaw(v)
 	}
 	return d
@@ -355,13 +394,13 @@ func dollFieldIndex(token string) int {
 
 func dollValueIndex(field int, token string) int {
 	token = strings.TrimSpace(token)
-	for i, name := range dollOptionNames[field] {
+	for i, name := range snowChoices[field] {
 		if name == token {
 			return i
 		}
 	}
 	n, err := strconv.Atoi(token)
-	if err == nil && n >= 0 && n < len(dollOptionNames[field]) {
+	if err == nil && n >= 0 && n < len(snowChoices[field]) {
 		return n
 	}
 	return -1
@@ -412,6 +451,7 @@ func dollApplyFields(cur dollSpec, raw string) (dollSpec, string) {
 	if len(tokens) == 0 {
 		return cur, "请输入字段或选项。\n下一步：发送 #捏人 选项 查看可用内容。"
 	}
+	tint := cur.Tint
 	v := dollRaw(dollNormalize(cur))
 	bad := func(tok string) (dollSpec, string) {
 		return cur, "无法识别“" + tok + "”。\n下一步：发送 #捏人 选项 查看字段与取值。"
@@ -420,6 +460,24 @@ func dollApplyFields(cur dollSpec, raw string) (dollSpec, string) {
 		tok := strings.TrimSpace(tokens[i])
 		if tok == "" {
 			i++
+			continue
+		}
+		if strings.HasPrefix(tok, "饰色") {
+			value := strings.TrimLeft(strings.TrimPrefix(tok, "饰色"), "=:")
+			i++
+			if value == "" {
+				value, i = dollConsumeValue(tokens, i)
+			}
+			tint = -1
+			for j, name := range snowTints {
+				if name == value || strconv.Itoa(j) == value {
+					tint = j
+					break
+				}
+			}
+			if tint < 0 {
+				return bad(tok)
+			}
 			continue
 		}
 		if idx := strings.IndexAny(tok, "=:"); idx >= 0 {
@@ -462,7 +520,7 @@ func dollApplyFields(cur dollSpec, raw string) (dollSpec, string) {
 			continue
 		}
 		matched := -1
-		for field := range dollOptionNames {
+		for field := range snowChoices {
 			if dollValueIndex(field, tok) >= 0 {
 				matched = field
 				break
@@ -474,7 +532,9 @@ func dollApplyFields(cur dollSpec, raw string) (dollSpec, string) {
 		v[matched] = dollValueIndex(matched, tok)
 		i++
 	}
-	return dollFromRaw(v), ""
+	next := dollFromRaw(v)
+	next.Tint = tint
+	return next, ""
 }
 
 func dollOptionsText() string {
@@ -483,7 +543,7 @@ func dollOptionsText() string {
 	for i, name := range dollFieldNames {
 		b.WriteString(name)
 		b.WriteString("：")
-		for j, option := range dollOptionNames[i] {
+		for j, option := range snowChoices[i] {
 			if j > 0 {
 				b.WriteByte(' ')
 			}
@@ -492,22 +552,28 @@ func dollOptionsText() string {
 		}
 		b.WriteByte('\n')
 	}
+	b.WriteString("饰色：" + strings.Join(snowTints, " ") + "\n")
 	b.WriteString("用法：#捏人 性别=女 长发 樱粉，或 #捏人 导入 外观码")
 	return b.String()
 }
 
 func dollHelpText() string {
 	return strings.Join([]string{
-		"潮汐衣橱",
+		"绵雪 · 潮汐衣橱",
+		"#捏人 云髻 唐风襦裙 蝶钗：试穿整套搭配",
+		"#捏人 饰色=海绿：单独给饰品染色",
 		"#捏人：查看草稿",
 		"#捏人 猫糖：试穿樱粉猫灵学院装",
 		"#捏人 奶樱：试穿樱粉波波学院装",
+		"#捏人 搭配：本群每日主题，#捏人 套装 9 试穿",
+		"#捏人 棉糖：旧版草稿预览",
+		"#角色卡 互动：绑定搭档、碰拳与隐私设置",
 		"#捏人 拍照：绵雪姿势与双人合照",
 		"#捏人 星屑：精装查看当前草稿",
 		"#捏人 随机：随机换装并自动存草稿",
 		"#捏人 选项：查看字段与取值",
 		"#捏人 性别=女 长发 樱粉：修改多项",
-		"#捏人 导入 D1-XXXXXXX-XXXX 或 D2-XXXXXXXX-XXXX：导入外观码",
+		"#捏人 导入 外观码：支持 D1、D2 和 D3",
 		"#捏人 使用：把草稿设为当前",
 		"#捏人 保存 1-3：存入槽位并穿上",
 		"#捏人 切换 1-3：载入槽位并穿上",
@@ -537,8 +603,8 @@ func dollCardResult(d dollSpec, st dollStoreState, note string) Result {
 	code := dollEncode(d)
 	text := note + "\n" + strings.Join(dollNames(d), "·") +
 		"\n外观码：" + code +
-		"\n下一步：发送 #捏人 选项 查看字段，或 #捏人 使用 设为当前。"
-	return Result{Text: text, PNG: cottonCard(d), State: st}
+		"\n下一步：发送 #捏人 选项 查看字段，或 #捏人 使用 设为当前。\n#角色卡 互动 · 同群碰拳与绑定"
+	return Result{Text: text, PNG: snowCard(d), State: st}
 }
 
 func dollFullResult() Result {
@@ -561,12 +627,15 @@ func doll(in Input) Result {
 	u := st.Users[key]
 	draft := dollDraft(u)
 
+	if res, ok := dollSocial(in, cmd, args, st, key, u); ok {
+		return res
+	}
 	if cmd == "角色卡" {
 		if dollAtCapacity(st, key) {
 			return dollFullResult()
 		}
 		if worn, ok := dollWorn(u); ok {
-			return dollCardResult(worn, st, "潮汐衣橱 · 当前装扮")
+			return dollCardResult(worn, st, "绵雪 · 当前装扮")
 		}
 		if u.Draft == "" {
 			u.Draft = dollEncode(draft)
@@ -574,7 +643,7 @@ func doll(in Input) Result {
 				return dollFullResult()
 			}
 		}
-		return dollCardResult(draft, st, "潮汐衣橱 · 当前草稿")
+		return dollCardResult(draft, st, "绵雪 · 当前草稿")
 	}
 
 	head, rest := dollSplitHead(args)
@@ -585,13 +654,19 @@ func doll(in Input) Result {
 				return dollFullResult()
 			}
 		}
-		return dollCardResult(draft, st, "潮汐衣橱 · 当前草稿")
+		return dollCardResult(draft, st, "绵雪 · 当前草稿")
+	}
+	if head == "搭配" || head == "套装" {
+		return snowTheme(in, head, rest, st, key, u)
 	}
 	if head == "帮助" || head == "help" {
 		return Result{Text: dollHelpText()}
 	}
 	if head == "选项" || head == "options" {
 		return Result{Text: dollOptionsText()}
+	}
+	if head == "棉糖" && rest == "" {
+		return Result{Text: "棉糖 · 草稿预览", PNG: cottonCard(snowLegacy(draft))}
 	}
 	if head == "拍照" {
 		return snowPhoto(draft, rest)
@@ -604,7 +679,7 @@ func doll(in Input) Result {
 		text := "潮汐衣橱 · 星屑精装草稿\n" + strings.Join(dollNames(draft), "·") +
 			"\n外观码：" + code +
 			"\n下一步：发送 #捏人 选项 查看字段，或 #捏人 使用 设为当前。"
-		return Result{Text: text, PNG: dollCard(draft)}
+		return Result{Text: text, PNG: dollCard(snowLegacy(draft))}
 	}
 	if dollAtCapacity(st, key) {
 		return dollFullResult()
@@ -613,9 +688,9 @@ func doll(in Input) Result {
 		if rest != "" {
 			return Result{Text: "用法：#捏人 " + head}
 		}
-		next := dollSpec{0, 1, 0, 0, 0, 3, 0, 0, 1, 7, 0, 0, 0, 0, 0}
+		next := dollSpec{0, 1, 0, 0, 0, 3, 0, 0, 1, 7, 0, 0, 0, 0, 0, 0}
 		if head == "奶樱" {
-			next = dollSpec{0, 0, 0, 0, 4, 3, 0, 0, 1, 6, 1, 0, 0, 0, 0}
+			next = dollSpec{0, 0, 0, 0, 4, 3, 0, 0, 1, 6, 1, 0, 0, 0, 0, 0}
 		}
 		u.Draft = dollEncode(next)
 		if !dollSetUser(&st, key, u) {

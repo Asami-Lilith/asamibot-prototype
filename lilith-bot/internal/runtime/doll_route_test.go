@@ -51,3 +51,20 @@ func TestDollRoutePriorityAndAliases(t *testing.T) {
 		}
 	}
 }
+
+func TestArcadeGroupTarget(t *testing.T) {
+	in := &model.Inbound{Kind: model.KindGroup, AuthorID: "alice", Mentions: []model.Mention{{IsYou: true, ID: "bot"}, {ID: "bob"}}}
+	if got := arcadeGroupTarget(in); got.Member != "bob" || got.Invalid {
+		t.Fatal(got)
+	}
+	for _, bad := range []model.Mention{{ID: "c"}, {IsAll: true}, {ID: "alice"}, {}} {
+		in.Mentions = append(in.Mentions[:2], bad)
+		if !arcadeGroupTarget(in).Invalid {
+			t.Fatal(bad)
+		}
+	}
+	in.Kind = model.KindC2C
+	if arcadeGroupTarget(in).Member != "" {
+		t.Fatal("private")
+	}
+}

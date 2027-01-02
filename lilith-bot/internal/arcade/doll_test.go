@@ -66,7 +66,7 @@ func TestDollTablesAndNames(t *testing.T) {
 	if strings.Join(first, "|") != strings.Join(wantFirst, "|") {
 		t.Fatalf("default names = %v", first)
 	}
-	last := dollNames(dollSpec{2, 5, 2, 4, 7, 9, 8, 4, 7, 7, 7, 4, 5, 4, 4})
+	last := dollNames(dollSpec{2, 5, 2, 4, 7, 9, 8, 4, 7, 7, 7, 4, 5, 4, 4, 0})
 	wantLast := []string{
 		"中性", "龙裔", "健壮", "深棕", "侧辫", "葡萄", "异瞳",
 		"困倦", "游侠装", "蔷薇", "小帽", "行礼", "信封", "花庭", "瓜子脸",
@@ -120,7 +120,7 @@ func TestDollEncodeDecode(t *testing.T) {
 		}
 	}
 
-	maxSpec := dollSpec{2, 5, 2, 4, 7, 9, 8, 4, 7, 7, 7, 4, 5, 4, 4}
+	maxSpec := dollSpec{2, 5, 2, 4, 7, 9, 8, 4, 7, 7, 7, 4, 5, 4, 4, 0}
 	code := dollEncode(maxSpec)
 	if len(code) != dollShapeCodeLen || !strings.HasPrefix(code, dollShapeCodeVersion+"-") {
 		t.Fatalf("max shape code = %q, want D2 16 chars", code)
@@ -129,12 +129,12 @@ func TestDollEncodeDecode(t *testing.T) {
 	if !ok || got != maxSpec {
 		t.Fatalf("max round trip = %v, ok=%v", got, ok)
 	}
-	badSpec := dollSpec{-9, 99, -1, 9, -3, 20, 99, -1, 8, 8, 8, 99, -5, 5, 99}
+	badSpec := dollSpec{-9, 99, -1, 9, -3, 20, 99, -1, 8, 8, 8, 99, -5, 5, 99, 0}
 	if dollEncode(badSpec) != dollEncode(dollNormalize(badSpec)) {
 		t.Fatal("encode did not normalize out-of-range fields")
 	}
 
-	legacyCode := dollEncode(dollSpec{2, 5, 2, 4, 7, 9, 8, 4, 7, 7, 7, 4, 5, 4, 0})
+	legacyCode := dollEncode(dollSpec{2, 5, 2, 4, 7, 9, 8, 4, 7, 7, 7, 4, 5, 4, 0, 0})
 	if len(legacyCode) != dollCodeLen || !strings.HasPrefix(legacyCode, dollCodeVersion+"-") {
 		t.Fatalf("legacy max code changed: %q", legacyCode)
 	}
@@ -163,19 +163,19 @@ func TestDollApplyFields(t *testing.T) {
 	}{
 		{
 			"性别=男 种族=猫灵 体型 纤细 肤色：深棕 发型双马尾 发色=薰衣草 瞳色=异瞳 表情 眨眼 服装=骑士甲 染色=暮紫 饰品：贝冠 姿势=行礼 道具=信封 场景=雪港",
-			dollSpec{1, 1, 1, 4, 2, 5, 8, 2, 3, 3, 2, 4, 5, 3, 0},
+			dollSpec{1, 1, 1, 4, 2, 5, 8, 2, 3, 3, 2, 4, 5, 3, 0, 0},
 		},
 		{
 			"中性 月兔 健壮 小麦 卷发 冰蓝 紫晶 困倦 游侠装 蔷薇 小帽 举物 短剑 花庭",
-			dollSpec{2, 2, 2, 2, 5, 8, 3, 4, 7, 7, 7, 3, 4, 4, 0},
+			dollSpec{2, 2, 2, 2, 5, 8, 3, 4, 7, 7, 7, 3, 4, 4, 0, 0},
 		},
 		{
 			"女,猫灵、长发/樱粉",
-			dollSpec{0, 1, 0, 0, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+			dollSpec{0, 1, 0, 0, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 		},
 		{
 			"gender=2 build=1 eye=3 scene2 hair=7",
-			dollSpec{2, 0, 1, 0, 7, 0, 3, 0, 0, 0, 0, 0, 0, 2, 0},
+			dollSpec{2, 0, 1, 0, 7, 0, 3, 0, 0, 0, 0, 0, 0, 2, 0, 0},
 		},
 		{
 			"脸型 鹅蛋脸 表情=笑颜",
@@ -195,7 +195,7 @@ func TestDollApplyFields(t *testing.T) {
 			t.Fatalf("apply %q = %v, want %v", tc.args, got, tc.want)
 		}
 	}
-	base := dollSpec{1, 2, 0, 1, 3, 4, 5, 0, 1, 2, 3, 4, 5, 1, 0}
+	base := dollSpec{1, 2, 0, 1, 3, 4, 5, 0, 1, 2, 3, 4, 5, 1, 0, 0}
 	for _, args := range []string{"不存在", "性别 不存在", "性别 种族", "=女"} {
 		got, msg := dollApplyFields(base, args)
 		if msg == "" || got != base {
@@ -235,7 +235,7 @@ func TestDollStatePrivacyAndLimit(t *testing.T) {
 
 	res = doll(dollTestInput(raw, user, "#捏人", "使用"))
 	raw = dollTestRaw(t, res)
-	want := dollSpec{1, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+	want := dollSpec{1, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 	got, ok := dollCurrent(raw, user)
 	if !ok || got != want {
 		t.Fatalf("current = %v, ok=%v, want %v", got, ok, want)
@@ -311,16 +311,16 @@ func TestDollCommandFlow(t *testing.T) {
 	if len(res.PNG) == 0 || dollTestCode(t, res.Text) != dollEncode(dollSpec{}) {
 		t.Fatalf("initial draft card invalid: %q", res.Text)
 	}
-	if string(res.PNG) != string(cottonCard(dollSpec{})) {
-		t.Fatal("initial draft did not use cotton card")
+	if string(res.PNG) != string(snowCard(dollSpec{})) {
+		t.Fatal("initial draft did not use snow card")
 	}
 	raw := dollTestRaw(t, res)
 	card := doll(dollTestInput(raw, user, "#角色卡", ""))
 	if len(card.PNG) == 0 || len(card.Text) > arcadeMaxOutputBytes {
 		t.Fatalf("initial character card invalid: png=%d", len(card.PNG))
 	}
-	if string(card.PNG) != string(cottonCard(dollSpec{})) {
-		t.Fatal("character card did not use cotton card")
+	if string(card.PNG) != string(snowCard(dollSpec{})) {
+		t.Fatal("character card did not use snow card")
 	}
 
 	randomRes := doll(dollTestInput(raw, user, "#捏人", "随机"))
@@ -340,7 +340,7 @@ func TestDollCommandFlow(t *testing.T) {
 
 	args := "性别=女 种族=人族 体型=标准 肤色=浅瓷 发型=双马尾 发色=樱粉 瞳色=翠绿 表情=笑颜 服装=礼裙 染色=绯红 饰品=星夹 姿势=挥手 道具=花束 场景=花庭 脸型=团子脸"
 	res = doll(dollTestInput(raw, user, "#捏人", args))
-	wantOne := dollSpec{0, 0, 0, 0, 2, 3, 2, 1, 6, 1, 1, 1, 2, 4, 0}
+	wantOne := dollSpec{0, 0, 0, 0, 2, 3, 2, 1, 6, 1, 1, 1, 2, 4, 0, 0}
 	raw = dollTestRaw(t, res)
 	u = mustDollStore(t, raw).Users[dollUserKey(user)]
 	got, _ := dollDecode(u.Draft)

@@ -12,16 +12,16 @@ import (
 
 // 砂糖星屑六套展示造型，依次为猫灵、月兔、精灵、海妖、龙裔与人族。
 var dollMoeShowSpecs = []dollSpec{
-	{0, 1, 1, 0, 2, 3, 0, 1, 1, 7, 1, 1, 2, 4, 0},
-	{0, 2, 1, 0, 4, 6, 3, 2, 4, 4, 4, 4, 0, 0, 0},
-	{0, 3, 1, 0, 6, 7, 5, 1, 6, 4, 2, 4, 3, 1, 0},
-	{0, 4, 0, 0, 5, 5, 4, 0, 2, 3, 6, 2, 3, 2, 0},
-	{0, 5, 1, 0, 3, 1, 2, 2, 7, 4, 5, 3, 2, 3, 0},
-	{0, 0, 1, 1, 0, 2, 1, 1, 0, 5, 7, 1, 5, 2, 0},
+	{0, 1, 1, 0, 2, 3, 0, 1, 1, 7, 1, 1, 2, 4, 0, 0},
+	{0, 2, 1, 0, 4, 6, 3, 2, 4, 4, 4, 4, 0, 0, 0, 0},
+	{0, 3, 1, 0, 6, 7, 5, 1, 6, 4, 2, 4, 3, 1, 0, 0},
+	{0, 4, 0, 0, 5, 5, 4, 0, 2, 3, 6, 2, 3, 2, 0, 0},
+	{0, 5, 1, 0, 3, 1, 2, 2, 7, 4, 5, 3, 2, 3, 0, 0},
+	{0, 0, 1, 1, 0, 2, 1, 1, 0, 5, 7, 1, 5, 2, 0, 0},
 }
 
 // 主视觉：樱粉猫耳、异瞳双马尾、星夹学院裙装和手提灯。
-var dollMoeMainSpec = dollSpec{0, 1, 0, 0, 2, 3, 8, 1, 1, 7, 1, 3, 1, 4, 0}
+var dollMoeMainSpec = dollSpec{0, 1, 0, 0, 2, 3, 8, 1, 1, 7, 1, 3, 1, 4, 0, 0}
 
 func dollMoeCommand(d dollSpec) string {
 	raw := dollRaw(dollNormalize(d))
@@ -113,8 +113,8 @@ func TestDollMoeCodeContracts(t *testing.T) {
 		spec dollSpec
 	}{
 		{"D1-0000000-0W55", dollSpec{}},
-		{"D1-2TXP33Z-FSPF", dollSpec{0, 1, 1, 2, 2, 3, 4, 1, 2, 1, 2, 1, 1, 0, 0}},
-		{"D1-YAKFZZZ-KEHQ", dollSpec{2, 5, 2, 4, 7, 9, 8, 4, 7, 7, 7, 4, 5, 4, 0}},
+		{"D1-2TXP33Z-FSPF", dollSpec{0, 1, 1, 2, 2, 3, 4, 1, 2, 1, 2, 1, 1, 0, 0, 0}},
+		{"D1-YAKFZZZ-KEHQ", dollSpec{2, 5, 2, 4, 7, 9, 8, 4, 7, 7, 7, 4, 5, 4, 0, 0}},
 	}
 	for _, tc := range legacy {
 		if dollEncode(tc.spec) != tc.code {
@@ -176,15 +176,15 @@ func TestDollMoeArtifacts(t *testing.T) {
 	}
 	cmd := dollMoeCommand(dollMoeMainSpec)
 	res := doll(dollTestInput(nil, "moe-user", "捏人", strings.TrimPrefix(cmd, "#捏人 ")))
-	if len(res.PNG) == 0 || !bytes.Equal(res.PNG, main) {
-		t.Fatal("main command output differs from cottonCard")
+	if len(res.PNG) == 0 || !bytes.Equal(res.PNG, snowCard(dollMoeMainSpec)) {
+		t.Fatal("main command output differs from snowCard")
 	}
 	if dollTestCode(t, res.Text) != dollEncode(dollMoeMainSpec) {
 		t.Fatalf("main command code mismatch: %q", res.Text)
 	}
 	imp := doll(dollTestInput(nil, "moe-import", "捏人", "导入 "+dollEncode(dollMoeMainSpec)))
-	if len(imp.PNG) == 0 || !bytes.Equal(imp.PNG, main) {
-		t.Fatal("main import output differs from cottonCard")
+	if len(imp.PNG) == 0 || !bytes.Equal(imp.PNG, snowCard(dollMoeMainSpec)) {
+		t.Fatal("main import output differs from snowCard")
 	}
 	star := doll(dollTestInput(dollTestRaw(t, res), "moe-user", "捏人", "星屑"))
 	if star.State != nil || len(star.PNG) == 0 || !bytes.Equal(star.PNG, dollCard(dollMoeMainSpec)) {

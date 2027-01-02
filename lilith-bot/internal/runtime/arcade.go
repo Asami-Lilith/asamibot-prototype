@@ -6,6 +6,7 @@ import (
 
 	"lilith-bot/internal/arcade"
 	"lilith-bot/internal/config"
+	"lilith-bot/internal/guide"
 	"lilith-bot/internal/model"
 	"lilith-bot/internal/outbound"
 )
@@ -80,7 +81,7 @@ func (a *actor) handleArcade(it *item) {
 	in := it.in
 	disabled := append([]string(nil), a.m.cfg.Commands.ArcadeDisabled...)
 	target := arcadeCanonicalContent(in.Content)
-	res, err := arcade.Handle(a.ctx, a.b.Store, disabled, a.b.ID, a.conv.Key(), in.AuthorID, in.DedupKey, target, time.Now())
+	res, err := arcade.HandleTarget(a.ctx, a.b.Store, disabled, a.b.ID, a.conv.Key(), in.AuthorID, in.DedupKey, target, time.Now(), arcadeGroupTarget(in))
 	if err != nil {
 		a.m.log.Warn("runtime.arcade.failed", "bot", a.b.ID, "conv", a.conv.Key(), "key", in.DedupKey, "err", err)
 		if sendErr := a.sendArcadeText(in, arcadeEngineErrorText); sendErr != nil {
@@ -94,6 +95,11 @@ func (a *actor) handleArcade(it *item) {
 
 func (a *actor) sendArcadeResult(in *model.Inbound, res arcade.Result) {
 	text := strings.TrimSpace(res.Text)
+	sheet := false
+	if len(res.PNG) == 0 && in != nil && isGuideRequest(arcadeCanonicalContent(in.Content)) {
+		res.PNG = guide.Render(text, guide.Default)
+		sheet = len(res.PNG) > 0
+	}
 	if len(res.PNG) == 0 {
 		if text == "" {
 			text = arcadeEmptyResultText
@@ -109,7 +115,7 @@ func (a *actor) sendArcadeResult(in *model.Inbound, res arcade.Result) {
 		TurnKey:          turnKey,
 		TriggerKey:       in.DedupKey,
 		MsgID:            in.MessageID,
-		Final:            text == "",
+		Final:            sheet || text == "",
 		PassiveOnly:      true,
 		ImageData:        res.PNG,
 		ImageName:        "arcade.png",
@@ -127,7 +133,7 @@ func (a *actor) sendArcadeResult(in *model.Inbound, res arcade.Result) {
 		}
 		return
 	}
-	if text == "" {
+	if sheet || text == "" {
 		return
 	}
 	if err := a.sendArcadeText(in, text); err != nil {
@@ -164,4 +170,39 @@ func (a *actor) sendArcadeText(in *model.Inbound, text string) error {
 
 func arcadeTurnKey(conv model.Conversation, dedupKey string) string {
 	return conv.Key() + "|arcade:" + dedupKey
+}
+
+func arcadeGroupTarget(in *model.Inbound) arcade.GroupTarget {
+	var target arcade.GroupTarget
+	if in.Kind != model.KindGroup {
+		return target
+	}
+	for _, m := range in.Mentions {
+		if m.IsYou {
+			continue
+		}
+		if m.IsAll || m.ID == "" || m.ID == in.AuthorID || target.Member != "" && target.Member != m.ID {
+			return arcade.GroupTarget{Invalid: true}
+		}
+		target.Member = m.ID
+	}
+	return target
+}
+
+func isGuideRequest(s string) bool {
+	f := strings.Fields(strings.TrimLeft(s, "/#"))
+	if len(f) == 0 {
+		return false
+	}
+	if f[0] == "游戏帮助" {
+		return true
+	}
+	if len(f) != 2 {
+		return false
+	}
+	switch f[1] {
+	case "帮助", "help", "教学", "规则", "选项", "互动", "拍照", "搭配":
+		return true
+	}
+	return false
 }

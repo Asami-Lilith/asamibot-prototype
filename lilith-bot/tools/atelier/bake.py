@@ -5,7 +5,7 @@ from pathlib import Path
 from PIL import ImageOps
 parts=json.loads(Path(__file__).with_name("parts.json").read_text())
 
-def actor(config,i=0,long=False,overrides=None):
+def actor(config,i=0,long=False,overrides=None,wardrobe=None):
     mode=config["template"];angles=config["angles"]
     rig=Rig.solve(*angles)
     seed=9
@@ -100,6 +100,7 @@ def actor(config,i=0,long=False,overrides=None):
         L('j4',seam+5,63,seam+5,85)
         for y in (69,76,83):E('g4',seam+7,y,seam+8,y+1)
         P('r3',seam-4,53,seam+2,56,seam+9,53,seam+8,60,seam+2,58,seam-4,61,o='r0')
+    if wardrobe:wardrobe(d,c,X,Y)
     if sit:
         P('r3',39,74,60,77,69,91,66,97,40,101,16,105,12,96,19,88,o='r0')
         for x in (16,24,33,42):L('r1',54,80,x+3,91,x,101)
@@ -133,7 +134,7 @@ def actor(config,i=0,long=False,overrides=None):
         arm(1,1)
     rig.collar(im,(X+50,Y+47),c)
     if rig.view=='front':
-        head=draw(i,seed,0,overrides or {},head_only=True,pose=2 if bear else 0)
+        head=draw(i,seed,0,overrides or {},head_only=True,wardrobe=wardrobe,pose=2 if bear else 0)
         if back:head=head.rotate(5,center=(51,43))
     else:
         head=Image.new('RGBA',(104,166));old=d;d=ImageDraw.Draw(head);X=Y=0
@@ -157,9 +158,10 @@ def actor(config,i=0,long=False,overrides=None):
         L('h4',32,21,41,17,49,16);L('h5',36,19,41,18);L('h4',52,16,58,17,67,21)
         L('h2',44,12,39,22,40,30);L('h2',58,12,63,24,62,33)
         d=old;X=33 if rain else 20;Y=86 if hug else 34
-    if rig.view!='front':
+    if rig.view!='front' and wardrobe is None:
         for ornament in config.get('ornaments',['bow' if rig.view=='rear' else 'star']):
             part(head,ornament)
+    if rig.view!="front":
         head=head.rotate(config["roll"],center=(51,43))
     im.alpha_composite(head,(X-(5 if hug else 0),Y))
 

@@ -11,15 +11,15 @@ func TestCottonSheetArtifacts(t *testing.T) {
 	if os.Getenv("DOLL_COTTON") != "1" {
 		t.Skip("set DOLL_COTTON=1 to render cotton PNG artifacts")
 	}
-	mainSpec := dollSpec{0, 1, 0, 0, 0, 3, 0, 0, 1, 7, 0, 0, 0, 0, 0}
-	softSpec := dollSpec{0, 0, 0, 0, 4, 3, 0, 0, 1, 6, 1, 0, 0, 0, 0}
+	mainSpec := dollSpec{0, 1, 0, 0, 0, 3, 0, 0, 1, 7, 0, 0, 0, 0, 0, 0}
+	softSpec := dollSpec{0, 0, 0, 0, 4, 3, 0, 0, 1, 6, 1, 0, 0, 0, 0, 0}
 	examples := []dollSpec{
 		mainSpec,
 		softSpec,
-		{0, 1, 0, 0, 1, 5, 2, 1, 2, 3, 4, 1, 1, 1, 0},
-		{0, 0, 1, 2, 2, 4, 1, 2, 0, 0, 2, 2, 2, 2, 0},
-		{0, 3, 2, 3, 5, 8, 3, 3, 3, 4, 3, 3, 4, 3, 0},
-		{0, 0, 0, 1, 7, 7, 4, 4, 6, 2, 6, 4, 5, 4, 0},
+		{0, 1, 0, 0, 1, 5, 2, 1, 2, 3, 4, 1, 1, 1, 0, 0},
+		{0, 0, 1, 2, 2, 4, 1, 2, 0, 0, 2, 2, 2, 2, 0, 0},
+		{0, 3, 2, 3, 5, 8, 3, 3, 3, 4, 3, 3, 4, 3, 0, 0},
+		{0, 0, 0, 1, 7, 7, 4, 4, 6, 2, 6, 4, 5, 4, 0, 0},
 	}
 
 	sprite := cottonSprite(mainSpec)

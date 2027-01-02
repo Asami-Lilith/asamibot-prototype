@@ -626,9 +626,8 @@ func TestArcadeMenuDedupAndPassiveFields(t *testing.T) {
 	}
 	waitFor(t, 3*time.Second, "arcade help reply", func() bool { return len(h.qqMessageRequests()) >= 2 })
 	reqs = h.qqMessageRequests()
-	help := qqText(reqs[1])
-	if !strings.HasPrefix(help, "**游戏帮助**\n") || !strings.Contains(help, "下一步") {
-		t.Fatalf("help content: %q", help)
+	if reqs[1]["msg_type"] != float64(7) {
+		t.Fatalf("expected CPU help PNG: %v", reqs[1])
 	}
 	if reqs[1]["msg_id"] != "arc-help-g2" || reqs[1]["msg_seq"].(float64) != 1 {
 		t.Fatalf("help passive routing: %+v", reqs[1])

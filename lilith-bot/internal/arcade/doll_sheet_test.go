@@ -85,7 +85,7 @@ func TestDollSheetOuterHairBounds(t *testing.T) {
 		prev = got
 	}
 
-	twintail := dollSpec{0, 1, 0, 0, 2, 3, 8, 1, 1, 7, 1, 3, 1, 4, 0}
+	twintail := dollSpec{0, 1, 0, 0, 2, 3, 8, 1, 1, 7, 1, 3, 1, 4, 0, 0}
 	specs := append(dollSheetAllSpecs(), twintail)
 	for j, d := range specs {
 		layers := dollSheetLayers(d)
@@ -138,7 +138,7 @@ func TestDollSheetLowerOuterHairBehindBody(t *testing.T) {
 		}
 	}
 
-	twintail := dollSpec{0, 1, 0, 0, 2, 3, 8, 1, 1, 7, 1, 3, 1, 4, 0}
+	twintail := dollSpec{0, 1, 0, 0, 2, 3, 8, 1, 1, 7, 1, 3, 1, 4, 0, 0}
 	layers := dollSheetLayers(twintail)
 	raw = dollSheetComposite(layers)
 	protected := 0

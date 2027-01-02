@@ -1244,7 +1244,7 @@ func dollSheetSwatches(d dollSpec) [8]color.RGBA {
 		out,
 		harborMix(out, ink, 0.36),
 		harborRGB(dollSheetDyeHex[d.Dye]),
-		harborRGB(dollSheetJewelHex[d.Jewel]),
+		harborRGB(dollSheetJewelHex[d.Jewel%len(dollSheetJewelHex)]),
 	}
 }
 

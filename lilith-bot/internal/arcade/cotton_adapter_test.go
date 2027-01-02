@@ -10,9 +10,9 @@ import (
 func TestCottonAdapterCardAndDefaults(t *testing.T) {
 	const user = "cotton-default"
 	res := doll(dollTestInput(nil, user, "#捏人", ""))
-	defaultCard := cottonCard(dollSpec{})
+	defaultCard := snowCard(dollSpec{})
 	if len(defaultCard) == 0 || !bytes.Equal(res.PNG, defaultCard) {
-		t.Fatal("default #捏人 did not use cottonCard")
+		t.Fatal("default #捏人 did not use snowCard")
 	}
 	if !strings.Contains(dollHelpText(), "#捏人 猫糖") ||
 		!strings.Contains(dollHelpText(), "#捏人 奶樱") ||
@@ -23,7 +23,7 @@ func TestCottonAdapterCardAndDefaults(t *testing.T) {
 	raw := dollTestRaw(t, res)
 	card := doll(dollTestInput(raw, user, "#角色卡", ""))
 	if len(card.PNG) == 0 || !bytes.Equal(card.PNG, defaultCard) {
-		t.Fatal("#角色卡 did not use cottonCard")
+		t.Fatal("#角色卡 did not use snowCard")
 	}
 	star := doll(dollTestInput(raw, user, "#捏人", "星屑"))
 	if star.State != nil || !strings.Contains(star.Text, "星屑") {
@@ -93,8 +93,8 @@ func TestCottonAdapterPresets(t *testing.T) {
 		name string
 		want dollSpec
 	}{
-		{"猫糖", dollSpec{0, 1, 0, 0, 0, 3, 0, 0, 1, 7, 0, 0, 0, 0, 0}},
-		{"奶樱", dollSpec{0, 0, 0, 0, 4, 3, 0, 0, 1, 6, 1, 0, 0, 0, 0}},
+		{"猫糖", dollSpec{0, 1, 0, 0, 0, 3, 0, 0, 1, 7, 0, 0, 0, 0, 0, 0}},
+		{"奶樱", dollSpec{0, 0, 0, 0, 4, 3, 0, 0, 1, 6, 1, 0, 0, 0, 0, 0}},
 	}
 	for _, tc := range cases {
 		user := "cotton-preset-" + tc.name
@@ -106,8 +106,8 @@ func TestCottonAdapterPresets(t *testing.T) {
 		raw = dollTestRaw(t, res)
 
 		res = doll(dollTestInput(raw, user, "#捏人", tc.name))
-		if len(res.PNG) == 0 || !bytes.Equal(res.PNG, cottonCard(tc.want)) {
-			t.Fatalf("%s preset did not render cottonCard", tc.name)
+		if len(res.PNG) == 0 || !bytes.Equal(res.PNG, snowCard(tc.want)) {
+			t.Fatalf("%s preset did not render snowCard", tc.name)
 		}
 		if !strings.Contains(res.Text, "外观码："+dollEncode(tc.want)) ||
 			!strings.Contains(res.Text, tc.name) {

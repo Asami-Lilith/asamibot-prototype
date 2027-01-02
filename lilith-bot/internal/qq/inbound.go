@@ -264,6 +264,13 @@ func NormalizeInbound(botID, selfID, selfOpenID string, ev Event) (*model.Inboun
 		return nil, false
 	}
 
+	for i, m := range d.Mentions {
+		for _, id := range []string{m.ID, m.MemberOpenID, m.UserOpenID} {
+			if id != "" && (id == selfID || id == selfOpenID) {
+				d.Mentions[i].IsYou = true
+			}
+		}
+	}
 	mentioned := false
 	switch ev.Type {
 	case "GROUP_AT_MESSAGE_CREATE", "C2C_MESSAGE_CREATE", "AT_MESSAGE_CREATE", "DIRECT_MESSAGE_CREATE":

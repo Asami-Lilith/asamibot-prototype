@@ -6,13 +6,15 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"strconv"
 	"strings"
+	"sync"
 )
 
 //go:embed snow/*.png
 var snowFS embed.FS
 
-const snowHelp = "**绵雪 · 拍照**\n\n单人　回眸 / 背影 / 撑伞 / 坐姿 / 抱膝 / 抱熊\n\n发送 `#捏人 拍照 回眸`，末尾可加「镜像」。\n\n双人　`#捏人 拍照 碰拳 对方外观码`\n\n仅使用草稿配色和长短发，不改变存档。"
+const snowHelp = "**绵雪 · 拍照**\n\n单人　回眸 / 背影 / 撑伞 / 坐姿 / 抱膝 / 抱熊\n\n发送 `#捏人 拍照 回眸`，末尾可加「镜像」。\n\n双人　碰拳 / 击掌 / 牵手\n`#捏人 拍照 碰拳 @群友`\n\n单人使用草稿，@合照使用当前装扮。"
 
 func snowColors(s dollSpec) [55]color.RGBA {
 	hair := [...]uint32{0x48516a, 0xdde9ef, 0x986953, 0xe4c1cb, 0xc46549, 0xbba4db, 0x6ab4af, 0xf2cc80, 0x99cdeb, 0x825e9d}
@@ -46,7 +48,7 @@ func snowPhoto(s dollSpec, args string) Result {
 	pose := f[0]
 	actors := []dollSpec{s}
 	flip := len(f) == 2 && f[1] == "镜像"
-	if pose == "碰拳" {
+	if snowPair(pose) {
 		if len(f) != 2 {
 			return help
 		}
@@ -61,31 +63,19 @@ func snowPhoto(s dollSpec, args string) Result {
 	if strings.ContainsAny(pose, "/\\") || len(pose) > 48 {
 		return help
 	}
-	width := 144 + 102*(len(actors)-1)
+	spacing := map[string]int{"碰拳": 102, "击掌": 94, "牵手": 95}[pose]
+	width := 144 + spacing*(len(actors)-1)
 	dst := image.NewRGBA(image.Rect(0, 0, width*3, 600))
 	for n, a := range actors {
-		suffix := "1"
-		if a.Hair == 0 || a.Hair == 4 {
-			suffix = "0"
-		}
-		data, err := snowFS.ReadFile("snow/" + pose + suffix + ".png")
-		if err != nil {
+		src := snowSprite(a, pose)
+		if src == nil {
 			return help
 		}
-		src, err := png.Decode(bytes.NewReader(data))
-		if err != nil {
-			return help
-		}
-		ramp := snowColors(a)
 		for y := 0; y < 200; y++ {
 			for x := 0; x < 144; x++ {
-				r, g, b, alpha := src.At(x, y).RGBA()
-				if alpha == 0 {
+				v := src.RGBAAt(x, y)
+				if v.A == 0 {
 					continue
-				}
-				v := color.RGBA{byte(r >> 8), byte(g >> 8), byte(b >> 8), 255}
-				if v.B == 0 && v.G == 0 && v.R > 0 && v.R < 55 {
-					v = ramp[v.R]
 				}
 				u := x
 				if flip || n == 0 && len(actors) == 2 {
@@ -93,7 +83,7 @@ func snowPhoto(s dollSpec, args string) Result {
 				}
 				for dy := 0; dy < 3; dy++ {
 					for dx := 0; dx < 3; dx++ {
-						dst.SetRGBA((u+n*102)*3+dx, y*3+dy, v)
+						dst.SetRGBA((u+n*spacing)*3+dx, y*3+dy, v)
 					}
 				}
 			}
@@ -105,3 +95,136 @@ func snowPhoto(s dollSpec, args string) Result {
 	}
 	return Result{PNG: buf.Bytes(), Text: "**绵雪 · " + pose + "**\n\n草稿配色 · 试拍不存档\n\n`#捏人 拍照` 查看姿势"}
 }
+
+// Immutable sparse masks avoid retaining transparent pixels in every sheet.
+type snowDot struct {
+	x, y int16
+	v    color.RGBA
+}
+
+var snowMasks sync.Map
+
+func snowMask(name string) [][]snowDot {
+	if value, ok := snowMasks.Load(name); ok {
+		return value.([][]snowDot)
+	}
+	data, err := snowFS.ReadFile("snow/" + name + ".png")
+	if err != nil {
+		return nil
+	}
+	src, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil
+	}
+	masks := make([][]snowDot, src.Bounds().Dx()/144)
+	for y := 0; y < 200; y++ {
+		for x := 0; x < src.Bounds().Dx(); x++ {
+			r, g, b, a := src.At(x, y).RGBA()
+			if a == 0 {
+				continue
+			}
+			masks[x/144] = append(masks[x/144], snowDot{int16(x % 144), int16(y), color.RGBA{byte(r >> 8), byte(g >> 8), byte(b >> 8), 255}})
+		}
+	}
+	actual, _ := snowMasks.LoadOrStore(name, masks)
+	return actual.([][]snowDot)
+}
+
+func snowSprite(d dollSpec, pose string) *image.RGBA {
+	d = dollNormalize(d)
+	card := pose == ""
+	name := "photo" + pose
+	x, y := 20, 34
+	side := "1"
+	if card {
+		name = "card" + strconv.Itoa(d.Pose)
+		side = "0"
+		y = 26
+	}
+	if pose == "抱熊" {
+		side = "0"
+	}
+	if pose == "抱膝" {
+		y += 52
+		x -= 5
+	}
+	if pose == "撑伞" {
+		x += 13
+	}
+	masks := snowMask(name)
+	if len(masks) != 24 {
+		return nil
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, 144, 200))
+	ramp := snowColors(d)
+	paint := func(dots []snowDot, ox, oy int) {
+		for _, dot := range dots {
+			v := dot.v
+			if v.B == 0 && v.G == 0 && v.R > 0 && v.R < 55 {
+				v = ramp[v.R]
+			}
+			dst.SetRGBA(int(dot.x)+ox, int(dot.y)+oy, v)
+		}
+	}
+	layer := func(tag string, n int) {
+		parts := snowMask(tag)
+		if n >= len(parts) {
+			return
+		}
+		ox, oy := x, y
+		if card && (tag == "face" || tag == "shape" || tag == "jewel0" || tag == "race" || tag == "fringe0") {
+			ox += []int{0, 2, 1, -1, -2}[d.Pose]
+		}
+		paint(parts[n], ox, oy)
+	}
+	if card {
+		layer("scene", d.Scene)
+	}
+	layer("hair"+side, d.Hair)
+	if card {
+		paint(masks[d.Outfit], x, y)
+	} else {
+		paint(masks[d.Outfit], 0, 0)
+	}
+	if card {
+		layer("shape", d.Shape)
+		layer("gender", d.Gender)
+		layer("face", d.Face)
+		layer("prop", d.Prop)
+	}
+	layer("fringe"+side, d.Hair)
+	layer("race", d.Race)
+	if pose != "背影" || d.Jewel != 3 {
+		if d.Tint > 0 {
+			alt := snowColors(dollSpec{Color: d.Tint - 1})
+			for _, start := range []int{7, 13, 19, 31, 37} {
+				copy(ramp[start:start+6], alt[1:7])
+			}
+		}
+		layer("jewel"+side, d.Jewel)
+	}
+	return dst
+}
+
+func snowCard(d dollSpec) []byte {
+	sprite := snowSprite(d, "")
+	if sprite == nil {
+		return cottonCard(snowLegacy(d))
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, 384, 512))
+	for y := 0; y < 512; y++ {
+		for x := 0; x < 384; x++ {
+			sx := int(float64(x-192)/[3]float64{3, 2.8, 3.2}[d.Build] + 72)
+			sy := y/3 + 22
+			v := sprite.RGBAAt(sx, sy)
+			dst.SetRGBA(x, y, v)
+		}
+	}
+	var b bytes.Buffer
+	if png.Encode(&b, dst) != nil {
+		return nil
+	}
+	return b.Bytes()
+}
+
+func snowPair(p string) bool { return p == "碰拳" || p == "击掌" || p == "牵手" }

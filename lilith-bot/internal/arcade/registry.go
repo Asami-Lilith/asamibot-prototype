@@ -144,7 +144,15 @@ func Match(text string) bool {
 	return found
 }
 
+type GroupTarget struct {
+	Member  string
+	Invalid bool
+}
+
 func Handle(ctx context.Context, db *store.Store, disabled []string, bot, chat, user, key, text string, now time.Time) (Result, error) {
+	return HandleTarget(ctx, db, disabled, bot, chat, user, key, text, now, GroupTarget{})
+}
+func HandleTarget(ctx context.Context, db *store.Store, disabled []string, bot, chat, user, key, text string, now time.Time, target GroupTarget) (Result, error) {
 	if len(text) > arcadeMaxInputBytes {
 		return Result{Text: arcadeTooLongText}, nil
 	}
@@ -204,7 +212,7 @@ func Handle(ctx context.Context, db *store.Store, disabled []string, bot, chat, 
 	}
 	in := Input{
 		Command: command, Args: args, Bot: bot, Chat: chat, User: user,
-		Key: key, Now: arcadeNow(now),
+		Key: key, Now: arcadeNow(now), GroupTarget: target,
 	}
 	if mod.ID == "train" {
 		fields := strings.Fields(args)

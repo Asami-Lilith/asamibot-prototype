@@ -13,3 +13,9 @@ arms 每项为肘 x、肘 y、腕 x、腕 y。腿部站姿用膝 x、踝 x、踝
 parts.json 定义 joint、三维锚点 anchor、像素偏移 origin 与按顺序绘制的 layers。图元格式为 [polygon 或 line, 填色, 描边或 null, 平铺坐标]。在姿势里使用 hair 选择长发层，用 ornaments 数组设置侧面或背面饰品。正脸沿用 sample.py。短发与波波头使用 0 图，其余使用 1 图。
 
 材质 hjrwkegum 分别为发、外套、辅色、白布、肤、眼、金、帽、领结，后缀 0 到 5 由暗至亮。烘焙保留 RGB (1..54,0,0) 作为槽位，其余原色保留。运行时由 snowColors 读取玩家配色。preview.png 用样板色，实际颜色以 Go 输出为准。
+
+## 绵雪衣橱 v0.11
+
+执行 `python3 wardrobe.py` 生成运行时图集。每块 144×200，列号对应 snowChoices。前景、后发、服装、表情和饰品独立烘焙。拍照模板使用 photo 前缀，角色卡使用 card 前缀。修改样板后须重新生成并提交 PNG。仅执行 bake.py 不会更新正式衣橱。
+
+`ATELIER_PREVIEW=/已有目录 go test ./internal/arcade -run TestSnowGallery` 从 lilith-bot 目录生成真实 Go 渲染预览。帮助图使用 internal/guide 的 Theme 设置字号、行距、缩进和颜色。medium.ttf 为 Google Fonts 的 Noto Sans SC wght=500 中文子集，随附 OFL.txt。

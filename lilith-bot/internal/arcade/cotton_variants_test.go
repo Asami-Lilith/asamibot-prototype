@@ -9,9 +9,9 @@ import (
 )
 
 var cottonVariantBases = [...]dollSpec{
-	{0, 1, 0, 0, 0, 3, 0, 0, 1, 7, 0, 0, 0, 0, 0},
-	{2, 5, 2, 4, 7, 9, 8, 4, 7, 7, 7, 4, 5, 4, 0},
-	{1, 2, 1, 3, 4, 5, 2, 3, 3, 4, 3, 2, 2, 3, 0},
+	{0, 1, 0, 0, 0, 3, 0, 0, 1, 7, 0, 0, 0, 0, 0, 0},
+	{2, 5, 2, 4, 7, 9, 8, 4, 7, 7, 7, 4, 5, 4, 0, 0},
+	{1, 2, 1, 3, 4, 5, 2, 3, 3, 4, 3, 2, 2, 3, 0, 0},
 }
 
 func cottonVariantFingerprint(field, option int) [sha256.Size]byte {
@@ -62,10 +62,10 @@ func TestCottonVariantsAllFieldsAndOptionsDistinct(t *testing.T) {
 
 func TestCottonVariantsPresetEquipReload(t *testing.T) {
 	const user = "cotton-variants-preset"
-	cat := dollSpec{0, 1, 0, 0, 0, 3, 0, 0, 1, 7, 0, 0, 0, 0, 0}
-	cream := dollSpec{0, 0, 0, 0, 4, 3, 0, 0, 1, 6, 1, 0, 0, 0, 0}
-	catCard := cottonCard(cat)
-	creamCard := cottonCard(cream)
+	cat := dollSpec{0, 1, 0, 0, 0, 3, 0, 0, 1, 7, 0, 0, 0, 0, 0, 0}
+	cream := dollSpec{0, 0, 0, 0, 4, 3, 0, 0, 1, 6, 1, 0, 0, 0, 0, 0}
+	catCard := snowCard(cat)
+	creamCard := snowCard(cream)
 
 	var state json.RawMessage
 	run := func(command, args string) Result {
@@ -83,7 +83,7 @@ func TestCottonVariantsPresetEquipReload(t *testing.T) {
 	expectCard := func(label string, res Result, want []byte, wantCode string) {
 		t.Helper()
 		if len(res.PNG) == 0 || !bytes.Equal(res.PNG, want) {
-			t.Errorf("%s 未渲染预期 cottonCard", label)
+			t.Errorf("%s 未渲染预期 snowCard", label)
 		}
 		if !strings.Contains(res.Text, "外观码："+wantCode) {
 			t.Errorf("%s 外观码缺失: %q", label, res.Text)

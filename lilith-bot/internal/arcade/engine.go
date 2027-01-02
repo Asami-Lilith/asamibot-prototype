@@ -21,6 +21,7 @@ import (
 )
 
 type Input struct {
+	GroupTarget                         GroupTarget
 	Command, Args, Bot, Chat, User, Key string
 	Now                                 time.Time
 	State                               json.RawMessage
