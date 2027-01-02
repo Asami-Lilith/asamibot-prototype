@@ -1,0 +1,119 @@
+{
+  "priority": {
+    "scene": 0,
+    "hair": 10,
+    "far": 15,
+    "body": 20,
+    "shape": 25,
+    "gender": 26,
+    "face": 30,
+    "fringe": 40,
+    "near": 50,
+    "prop": 80
+  },
+  "jewels": [
+    [
+      "none",
+      0
+    ],
+    [
+      "temple",
+      58
+    ],
+    [
+      "crest",
+      54
+    ],
+    [
+      "eyes",
+      38
+    ],
+    [
+      "temple",
+      58
+    ],
+    [
+      "temple",
+      58
+    ],
+    [
+      "ear",
+      59
+    ],
+    [
+      "cap",
+      55
+    ],
+    [
+      "crest",
+      54
+    ],
+    [
+      "crest",
+      54
+    ],
+    [
+      "crest",
+      54
+    ],
+    [
+      "crest",
+      54
+    ],
+    [
+      "cap",
+      55
+    ],
+    [
+      "cap",
+      55
+    ],
+    [
+      "cap",
+      55
+    ],
+    [
+      "cap",
+      55
+    ],
+    [
+      "crown",
+      60
+    ],
+    [
+      "temple",
+      58
+    ],
+    [
+      "temple",
+      58
+    ],
+    [
+      "ear",
+      52
+    ],
+    [
+      "temple",
+      58
+    ],
+    [
+      "ear",
+      57
+    ],
+    [
+      "temple",
+      58
+    ],
+    [
+      "eyes",
+      39
+    ]
+  ],
+  "underCap": 62,
+  "tuckUnder": [
+    12,
+    13,
+    14,
+    15
+  ]
+}

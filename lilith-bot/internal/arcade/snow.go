@@ -3,15 +3,18 @@ package arcade
 import (
 	"bytes"
 	"embed"
+	"encoding/json"
 	"image"
 	"image/color"
 	"image/png"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
 )
 
-//go:embed snow/*.png
+//go:embed snow/*.png snow/mounts.json
 var snowFS embed.FS
 
 const snowHelp = "**绵雪 · 拍照**\n\n单人　回眸 / 背影 / 撑伞 / 坐姿 / 抱膝 / 抱熊\n\n发送 `#捏人 拍照 回眸`，末尾可加「镜像」。\n\n双人　碰拳 / 击掌 / 牵手\n`#捏人 拍照 碰拳 @群友`\n\n单人使用草稿，@合照使用当前装扮。"
@@ -116,40 +119,56 @@ func snowMask(name string) [][]snowDot {
 	if err != nil {
 		return nil
 	}
+	rgba, ok := src.(image.RGBA64Image)
+	if !ok || src.Bounds().Dy() != 200 || src.Bounds().Dx()%144 != 0 {
+		return nil
+	}
 	masks := make([][]snowDot, src.Bounds().Dx()/144)
 	for y := 0; y < 200; y++ {
 		for x := 0; x < src.Bounds().Dx(); x++ {
-			r, g, b, a := src.At(x, y).RGBA()
-			if a == 0 {
+			pixel := rgba.RGBA64At(x, y)
+			if pixel.A == 0 {
 				continue
 			}
-			masks[x/144] = append(masks[x/144], snowDot{int16(x % 144), int16(y), color.RGBA{byte(r >> 8), byte(g >> 8), byte(b >> 8), 255}})
+			masks[x/144] = append(masks[x/144], snowDot{int16(x % 144), int16(y), color.RGBA{byte(pixel.R >> 8), byte(pixel.G >> 8), byte(pixel.B >> 8), 255}})
 		}
 	}
 	actual, _ := snowMasks.LoadOrStore(name, masks)
 	return actual.([][]snowDot)
 }
 
+type snowSocket struct {
+	Kind     string
+	Priority int
+}
+
+func (s *snowSocket) UnmarshalJSON(data []byte) error {
+	return json.Unmarshal(data, &[2]any{&s.Kind, &s.Priority})
+}
+
+type snowMountConfig struct {
+	Priority  map[string]int
+	Jewels    [24]snowSocket
+	UnderCap  int
+	TuckUnder []int
+}
+
+var snowMounts = sync.OnceValue(func() snowMountConfig {
+	var cfg snowMountConfig
+	data, err := snowFS.ReadFile("snow/mounts.json")
+	if err != nil || json.Unmarshal(data, &cfg) != nil {
+		panic("invalid embedded mount config")
+	}
+	return cfg
+})
+
 func snowSprite(d dollSpec, pose string) *image.RGBA {
 	d = dollNormalize(d)
 	card := pose == ""
 	name := "photo" + pose
-	x, y := 20, 34
-	side := "1"
+	const x, y = 20, 26
 	if card {
 		name = "card" + strconv.Itoa(d.Pose)
-		side = "0"
-		y = 26
-	}
-	if pose == "抱熊" {
-		side = "0"
-	}
-	if pose == "抱膝" {
-		y += 52
-		x -= 5
-	}
-	if pose == "撑伞" {
-		x += 13
 	}
 	masks := snowMask(name)
 	if len(masks) != 24 {
@@ -157,51 +176,67 @@ func snowSprite(d dollSpec, pose string) *image.RGBA {
 	}
 	dst := image.NewRGBA(image.Rect(0, 0, 144, 200))
 	ramp := snowColors(d)
-	paint := func(dots []snowDot, ox, oy int) {
-		for _, dot := range dots {
+	cfg := snowMounts()
+	mounted := snowMask("mount" + name)
+	if (!card && len(mounted) != 106) || (card && len(mounted) != 112) {
+		return nil
+	}
+	type layer struct {
+		z, x, y int
+		dots    []snowDot
+		tint    bool
+	}
+	layers := make([]layer, 0, 12)
+	add := func(tag string, dots []snowDot, x, y int) {
+		layers = append(layers, layer{cfg.Priority[tag], x, y, dots, false})
+	}
+	if card {
+		add("scene", snowMask("scene")[d.Scene], x, y)
+	}
+	add("hair", mounted[len(mounted)-24+d.Hair], 0, 0)
+	if card {
+		add("body", masks[d.Outfit], x, y)
+		add("shape", mounted[72+d.Shape], 0, 0)
+		add("gender", snowMask("gender")[d.Gender], x, y)
+		add("face", mounted[77+d.Face], 0, 0)
+		add("prop", mounted[82+d.Prop], 0, 0)
+	} else {
+		add("body", masks[d.Outfit], 0, 0)
+	}
+	add("fringe", mounted[48+d.Hair], 0, 0)
+	socket := cfg.Jewels[d.Jewel]
+	ear := d.Race
+	near := cfg.Priority["near"]
+	if socket.Kind == "cap" {
+		ear += 12
+		near = cfg.UnderCap
+		// Closed crowns and low umbrellas leave no room for protruding ears.
+		if (d.Race == 1 || d.Race == 2 || d.Race == 5) && (pose == "撑伞" || slices.Contains(cfg.TuckUnder, d.Jewel)) {
+			ear = 0
+		}
+	}
+	add("far", mounted[ear], 0, 0)
+	layers = append(layers, layer{near, 0, 0, mounted[ear+6], false}, layer{socket.Priority, 0, 0, mounted[24+d.Jewel], true})
+	sort.SliceStable(layers, func(i, j int) bool { return layers[i].z < layers[j].z })
+	accessory := ramp
+	if d.Tint > 0 {
+		alt := snowColors(dollSpec{Color: d.Tint - 1})
+		for _, start := range []int{7, 13, 19, 31, 37} {
+			copy(accessory[start:start+6], alt[1:7])
+		}
+	}
+	for _, l := range layers {
+		colors := &ramp
+		if l.tint {
+			colors = &accessory
+		}
+		for _, dot := range l.dots {
 			v := dot.v
 			if v.B == 0 && v.G == 0 && v.R > 0 && v.R < 55 {
-				v = ramp[v.R]
+				v = colors[v.R]
 			}
-			dst.SetRGBA(int(dot.x)+ox, int(dot.y)+oy, v)
+			dst.SetRGBA(int(dot.x)+l.x, int(dot.y)+l.y, v)
 		}
-	}
-	layer := func(tag string, n int) {
-		parts := snowMask(tag)
-		if n >= len(parts) {
-			return
-		}
-		ox, oy := x, y
-		if card && (tag == "face" || tag == "shape" || tag == "jewel0" || tag == "race" || tag == "fringe0") {
-			ox += []int{0, 2, 1, -1, -2}[d.Pose]
-		}
-		paint(parts[n], ox, oy)
-	}
-	if card {
-		layer("scene", d.Scene)
-	}
-	layer("hair"+side, d.Hair)
-	if card {
-		paint(masks[d.Outfit], x, y)
-	} else {
-		paint(masks[d.Outfit], 0, 0)
-	}
-	if card {
-		layer("shape", d.Shape)
-		layer("gender", d.Gender)
-		layer("face", d.Face)
-		layer("prop", d.Prop)
-	}
-	layer("fringe"+side, d.Hair)
-	layer("race", d.Race)
-	if pose != "背影" || d.Jewel != 3 {
-		if d.Tint > 0 {
-			alt := snowColors(dollSpec{Color: d.Tint - 1})
-			for _, start := range []int{7, 13, 19, 31, 37} {
-				copy(ramp[start:start+6], alt[1:7])
-			}
-		}
-		layer("jewel"+side, d.Jewel)
 	}
 	return dst
 }

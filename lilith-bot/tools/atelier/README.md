@@ -19,3 +19,12 @@ parts.json 定义 joint、三维锚点 anchor、像素偏移 origin 与按顺序
 执行 `python3 wardrobe.py` 生成运行时图集。每块 144×200，列号对应 snowChoices。前景、后发、服装、表情和饰品独立烘焙。拍照模板使用 photo 前缀，角色卡使用 card 前缀。修改样板后须重新生成并提交 PNG。仅执行 bake.py 不会更新正式衣橱。
 
 `ATELIER_PREVIEW=/已有目录 go test ./internal/arcade -run TestSnowGallery` 从 lilith-bot 目录生成真实 Go 渲染预览。帮助图使用 internal/guide 的 Theme 设置字号、行距、缩进和颜色。medium.ttf 为 Google Fonts 的 Noto Sans SC wght=500 中文子集，随附 OFL.txt。
+
+## v0.11.1 佩戴和遮挡
+
+编辑 `mounts.json` 后运行 `python3 wardrobe.py`，提交该配置和生成的 snow/mount* 文件。无需在线运行三维软件。默认测试用 `ATELIER_PREVIEW=/已有目录 go test ./internal/arcade -run TestSnowMounts`。
+
+- skull 使用头部局部坐标。center 是椭球中心，radii 分别为左右、上下、前后的半径，pivot 是随头转动的颈部枢轴。耳根的高度由曲面求得，前后由投影深度判断。动作偏航沿用 poses.json，倾斜角与绘制头部时一致。
+- jewels 按饰品编号配置 [佩戴点, 优先级]。sockets 给出佩戴点三维坐标。镜片按眼线修正，背面隐藏。caps 按从帽檐到帽顶的顺序列出 [横向半径, 高度坐标, 横移]，每圈 24 段。tuckUnder 列出收起兽耳的帽子。grips 是各道具原画中的握点，烘焙时对齐手腕。
+- priority 数值小的先绘制，同值按声明的合成顺序稳定排序。far 在身体和头部之前，near 在刘海之后。开孔帽下的近耳优先级由 ears.underCap 覆盖。饰色仅影响饰品层。
+- 图集列依次为常规远近耳与帽下远近耳（4×6）、饰品（24）、前发（24）、脸型与表情（5+5）、仅角色卡有的手持物（6）、后发（24）。角色卡共 112 列，场景共 106 列。

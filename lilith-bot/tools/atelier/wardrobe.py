@@ -309,3 +309,5 @@ if __name__=='__main__':
     for tag in ['hair','fringe','jewel']:
         for side in (0,1):atlas(tag+str(side),[part(tag,n,side) for n in range(24)])
     for tag,size in [('race',6),('face',5),('prop',6),('gender',3),('scene',5),('shape',5)]:atlas(tag,[extra(tag,n) for n in range(size)])
+    from mounts import bake_mounts
+    bake_mounts(catalog,atlas,part,extra,color,out)
